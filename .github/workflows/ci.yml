@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+      - name: Format check
+        run: npm run format:check
       - name: Build
         run: npm run build
       - name: Lint
