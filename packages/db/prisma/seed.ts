@@ -56,13 +56,75 @@ async function main(): Promise<void> {
     lines: Line[];
     payments: Pay[];
   }[] = [
-    { number: 'PNS-001', customer: sharma, issued: -60, termsDays: 15, state: 'issued', lines: [['Shop board, flex', '1', 12_000, 18]], payments: [[-50, 14_160, 'upi']] },
-    { number: 'PNS-002', customer: gupta, issued: -40, termsDays: 15, state: 'issued', lines: [['Visiting cards (box of 100)', '10', 350, 18], ['Letterheads (ream)', '2', 1_800, 12]], payments: [] },
-    { number: 'PNS-003', customer: delhiBakers, issued: -30, termsDays: 30, state: 'issued', lines: [['Menu boards', '4', 2_500, 18], ['Window vinyl (sq ft)', '42.5', 90, 18]], payments: [[-20, 5_000, 'bank_transfer']] },
-    { number: 'PNS-004', customer: mehta, issued: -10, termsDays: 15, state: 'issued', lines: [['Glow sign board', '1', 18_500, 18]], payments: [] },
-    { number: 'PNS-005', customer: sharma, issued: -5, termsDays: 30, state: 'issued', lines: [['Pamphlets (1000)', '5', 1_400, 5]], payments: [] },
-    { number: 'PNS-006', customer: gupta, issued: -2, termsDays: 15, state: 'issued', lines: [['Banner, 10x4 ft', '2', 1_600, 18]], payments: [[-1, 2_000, 'cash']] },
-    { number: 'PNS-007', customer: delhiBakers, issued: 0, termsDays: 30, state: 'draft', lines: [['Festive standee', '3', 2_200, 18]], payments: [] },
+    {
+      number: 'PNS-001',
+      customer: sharma,
+      issued: -60,
+      termsDays: 15,
+      state: 'issued',
+      lines: [['Shop board, flex', '1', 12_000, 18]],
+      payments: [[-50, 14_160, 'upi']],
+    },
+    {
+      number: 'PNS-002',
+      customer: gupta,
+      issued: -40,
+      termsDays: 15,
+      state: 'issued',
+      lines: [
+        ['Visiting cards (box of 100)', '10', 350, 18],
+        ['Letterheads (ream)', '2', 1_800, 12],
+      ],
+      payments: [],
+    },
+    {
+      number: 'PNS-003',
+      customer: delhiBakers,
+      issued: -30,
+      termsDays: 30,
+      state: 'issued',
+      lines: [
+        ['Menu boards', '4', 2_500, 18],
+        ['Window vinyl (sq ft)', '42.5', 90, 18],
+      ],
+      payments: [[-20, 5_000, 'bank_transfer']],
+    },
+    {
+      number: 'PNS-004',
+      customer: mehta,
+      issued: -10,
+      termsDays: 15,
+      state: 'issued',
+      lines: [['Glow sign board', '1', 18_500, 18]],
+      payments: [],
+    },
+    {
+      number: 'PNS-005',
+      customer: sharma,
+      issued: -5,
+      termsDays: 30,
+      state: 'issued',
+      lines: [['Pamphlets (1000)', '5', 1_400, 5]],
+      payments: [],
+    },
+    {
+      number: 'PNS-006',
+      customer: gupta,
+      issued: -2,
+      termsDays: 15,
+      state: 'issued',
+      lines: [['Banner, 10x4 ft', '2', 1_600, 18]],
+      payments: [[-1, 2_000, 'cash']],
+    },
+    {
+      number: 'PNS-007',
+      customer: delhiBakers,
+      issued: 0,
+      termsDays: 30,
+      state: 'draft',
+      lines: [['Festive standee', '3', 2_200, 18]],
+      payments: [],
+    },
   ];
 
   for (const inv of invoices) {

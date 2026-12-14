@@ -10,14 +10,14 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 
 ## What it will do
 
-| Feature | Description |
-| --- | --- |
-| Invoice register | Every invoice with its status: draft, due, partially paid, overdue, paid or cancelled |
-| Upload and auto-fill | Read the invoice number, dates, amounts, GST and party name from a PDF or photo |
-| Reminders | Email (and later WhatsApp) reminders before and after the due date |
-| GST report | Monthly Excel/PDF with taxable value, CGST, SGST and IGST |
-| Bank reconciliation | Match payments from a bank statement CSV to open invoices |
-| Dashboard | Outstanding and overdue money, slow payers, monthly cash flow |
+| Feature              | Description                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| Invoice register     | Every invoice with its status: draft, due, partially paid, overdue, paid or cancelled |
+| Upload and auto-fill | Read the invoice number, dates, amounts, GST and party name from a PDF or photo       |
+| Reminders            | Email (and later WhatsApp) reminders before and after the due date                    |
+| GST report           | Monthly Excel/PDF with taxable value, CGST, SGST and IGST                             |
+| Bank reconciliation  | Match payments from a bank statement CSV to open invoices                             |
+| Dashboard            | Outstanding and overdue money, slow payers, monthly cash flow                         |
 
 ## Project layout
 
@@ -32,7 +32,7 @@ apps/web        Web app (Next.js + Tailwind)
 
 - **Money is stored in paise** (whole numbers), so totals never pick up floating-point errors.
 - **GST per line**: intra-state supplies split tax into CGST and SGST (the odd paisa goes to SGST so the two always add up); inter-state supplies charge IGST.
-- **Payment status is derived, not stored**: an issued invoice is *paid* once settled, *overdue* once its due date has passed with money owed, otherwise *partially paid* or *due*. Drafts and cancelled invoices keep their own state.
+- **Payment status is derived, not stored**: an issued invoice is _paid_ once settled, _overdue_ once its due date has passed with money owed, otherwise _partially paid_ or _due_. Drafts and cancelled invoices keep their own state.
 - **Dates are calendar dates** (`YYYY-MM-DD`), and "today" is read in Indian time, so an invoice does not turn overdue at 5:30 am.
 
 ## Getting started
@@ -59,11 +59,11 @@ npm run seed -w @invoicedesk/db          # a fictional print shop with invoices 
 npm start -w @invoicedesk/api            # http://localhost:4000/api
 ```
 
-| Endpoint | Returns |
-| --- | --- |
-| `GET /api/health` | `{ "status": "ok" }` |
+| Endpoint                           | Returns                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------ |
+| `GET /api/health`                  | `{ "status": "ok" }`                                                                 |
 | `GET /api/invoices?status=overdue` | Invoices with status, GST totals, balance due and days overdue. `status` is optional |
-| `GET /api/invoices/summary` | Outstanding, overdue and collected amounts (in paise) and a count per status |
+| `GET /api/invoices/summary`        | Outstanding, overdue and collected amounts (in paise) and a count per status         |
 
 Both invoice endpoints take an optional `today=YYYY-MM-DD`; by default it is today's date in India.
 

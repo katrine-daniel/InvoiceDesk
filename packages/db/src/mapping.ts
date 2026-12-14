@@ -26,7 +26,8 @@ export function fromISODate(date: string): Date {
 }
 
 function toGstRate(rate: number): GstRate {
-  if (!(GST_RATES as readonly number[]).includes(rate)) throw new RangeError(`Unsupported GST rate in database: ${rate}%`);
+  if (!(GST_RATES as readonly number[]).includes(rate))
+    throw new RangeError(`Unsupported GST rate in database: ${rate}%`);
   return rate as GstRate;
 }
 

@@ -25,14 +25,22 @@ describe('API data', () => {
     const fetchImpl = (async (url: string) => {
       urls.push(url);
       const body = url.includes('/summary')
-        ? { outstanding: 1, overdue: 0, collected: 0, counts: { draft: 0, cancelled: 0, paid: 0, partially_paid: 0, due: 1, overdue: 0 } }
+        ? {
+            outstanding: 1,
+            overdue: 0,
+            collected: 0,
+            counts: { draft: 0, cancelled: 0, paid: 0, partially_paid: 0, due: 1, overdue: 0 },
+          }
         : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
     const result = await loadDashboard({ apiUrl: 'http://api.test/api/', today, fetchImpl });
     expect(result.source).toBe('api');
     expect(result.summary.outstanding).toBe(1);
-    expect(urls.sort()).toEqual(['http://api.test/api/invoices/summary?today=2026-12-10', 'http://api.test/api/invoices?today=2026-12-10']);
+    expect(urls.sort()).toEqual([
+      'http://api.test/api/invoices/summary?today=2026-12-10',
+      'http://api.test/api/invoices?today=2026-12-10',
+    ]);
   });
 
   it('falls back to demo data and says why when the API fails', async () => {

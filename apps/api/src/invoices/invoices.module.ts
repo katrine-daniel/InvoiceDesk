@@ -9,7 +9,11 @@ import { InvoicesService } from './invoices.service';
   providers: [
     InvoicesService,
     { provide: PRISMA, useFactory: () => createPrismaClient() },
-    { provide: INVOICE_SOURCE, useFactory: (prisma: PrismaClient) => new PrismaInvoiceSource(prisma), inject: [PRISMA] },
+    {
+      provide: INVOICE_SOURCE,
+      useFactory: (prisma: PrismaClient) => new PrismaInvoiceSource(prisma),
+      inject: [PRISMA],
+    },
   ],
 })
 export class InvoicesModule implements OnApplicationShutdown {

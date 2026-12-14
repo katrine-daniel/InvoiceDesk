@@ -37,7 +37,9 @@ describe('API docs', () => {
     const res = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(res.body.info.title).toBe('InvoiceDesk API');
     expect(Object.keys(res.body.paths).sort()).toEqual(['/api/health', '/api/invoices', '/api/invoices/summary']);
-    const statusParam = res.body.paths['/api/invoices'].get.parameters.find((p: { name: string }) => p.name === 'status');
+    const statusParam = res.body.paths['/api/invoices'].get.parameters.find(
+      (p: { name: string }) => p.name === 'status',
+    );
     expect(statusParam.schema.enum).toContain('overdue');
   });
 });

@@ -119,7 +119,12 @@ describe('status', () => {
     expect(invoiceStatus(part, '2026-12-10')).toBe('partially_paid');
     expect(balanceDue(part)).toBe(68_000);
 
-    const paid = invoice({ payments: [{ date: '2026-12-05', amount: 50_000 }, { date: '2026-12-20', amount: 68_000 }] });
+    const paid = invoice({
+      payments: [
+        { date: '2026-12-05', amount: 50_000 },
+        { date: '2026-12-20', amount: 68_000 },
+      ],
+    });
     expect(invoiceStatus(paid, '2026-12-30')).toBe('paid');
     expect(daysOverdue(paid, '2026-12-30')).toBe(0);
   });
@@ -161,7 +166,11 @@ describe('invoiceView', () => {
   });
 
   it('shows an overdue invoice with its balance and days late', () => {
-    expect(invoiceView(invoice(), '2026-12-20')).toMatchObject({ status: 'overdue', balanceDue: 118_000, daysOverdue: 5 });
+    expect(invoiceView(invoice(), '2026-12-20')).toMatchObject({
+      status: 'overdue',
+      balanceDue: 118_000,
+      daysOverdue: 5,
+    });
   });
 
   it('recognises status names', () => {
