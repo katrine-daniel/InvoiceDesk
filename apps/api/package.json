@@ -13,11 +13,12 @@
     "dev": "tsc -p tsconfig.build.json --watch"
   },
   "dependencies": {
-    "@invoicedesk/shared": "0.1.0",
     "@invoicedesk/db": "0.1.0",
+    "@invoicedesk/shared": "0.1.0",
     "@nestjs/common": "11.2.12",
     "@nestjs/core": "11.2.12",
     "@nestjs/platform-express": "11.2.12",
+    "@nestjs/swagger": "11.4.8",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
