@@ -5,8 +5,10 @@
   "description": "Invoice tracking for small businesses: upload bills, track dues, send reminders and export GST reports.",
   "license": "MIT",
   "workspaces": [
-    "packages/*",
-    "apps/*"
+    "packages/shared",
+    "packages/db",
+    "apps/api",
+    "apps/web"
   ],
   "engines": {
     "node": ">=20"
@@ -15,13 +17,16 @@
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
     "@types/node": "^24.5.2",
     "eslint": "^9.36.0",
     "globals": "^16.4.0",
+    "prettier": "3.10.3",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.44.0",
     "vitest": "^3.2.4"

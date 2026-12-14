@@ -1,4 +1,4 @@
-import { todayIn, type Invoice, type InvoiceLine, type ISODate, type Payment } from '@invoicedesk/core';
+import { todayIn, type Invoice, type InvoiceLine, type ISODate, type Payment } from '@invoicedesk/shared';
 
 /** Adds days to a YYYY-MM-DD date. */
 export function addDays(date: ISODate, days: number): ISODate {
@@ -7,13 +7,41 @@ export function addDays(date: ISODate, days: number): ISODate {
   return d.toISOString().slice(0, 10);
 }
 
-type Row = [number: string, customer: string, issuedDaysAgo: number, termsDays: number, lines: [string, number, number][], paid: [number, number][], draft?: boolean];
+type Row = [
+  number: string,
+  customer: string,
+  issuedDaysAgo: number,
+  termsDays: number,
+  lines: [string, number, number][],
+  paid: [number, number][],
+  draft?: boolean,
+];
 
 // The same fictional print shop as the database seed. Amounts are in rupees, dates relative to today.
 const ROWS: Row[] = [
   ['PNS-001', 'Sharma Traders', 60, 15, [['Shop board, flex', 1, 12_000]], [[50, 14_160]]],
-  ['PNS-002', 'Gupta Hardware', 40, 15, [['Visiting cards (box of 100)', 10, 350], ['Letterheads (ream)', 2, 1_800]], []],
-  ['PNS-003', 'Delhi Bakers Co.', 30, 30, [['Menu boards', 4, 2_500], ['Window vinyl (sq ft)', 42.5, 90]], [[20, 5_000]]],
+  [
+    'PNS-002',
+    'Gupta Hardware',
+    40,
+    15,
+    [
+      ['Visiting cards (box of 100)', 10, 350],
+      ['Letterheads (ream)', 2, 1_800],
+    ],
+    [],
+  ],
+  [
+    'PNS-003',
+    'Delhi Bakers Co.',
+    30,
+    30,
+    [
+      ['Menu boards', 4, 2_500],
+      ['Window vinyl (sq ft)', 42.5, 90],
+    ],
+    [[20, 5_000]],
+  ],
   ['PNS-004', 'Mehta Clinic', 10, 15, [['Glow sign board', 1, 18_500]], []],
   ['PNS-005', 'Sharma Traders', 5, 30, [['Pamphlets (1000)', 5, 1_400]], []],
   ['PNS-006', 'Gupta Hardware', 2, 15, [['Banner, 10x4 ft', 2, 1_600]], [[1, 2_000]]],

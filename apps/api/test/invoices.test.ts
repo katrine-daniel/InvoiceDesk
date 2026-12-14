@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { Invoice } from '@invoicedesk/core';
+import type { Invoice } from '@invoicedesk/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -51,13 +51,18 @@ describe('Invoices API', () => {
 
   it('lists invoices with status, totals and balance', async () => {
     const res = await request(app.getHttpServer()).get('/api/invoices?today=2026-12-10').expect(200);
-    expect(res.body.map((i: { number: string; status: string; balanceDue: number }) => [i.number, i.status, i.balanceDue])).toEqual([
+    expect(
+      res.body.map((i: { number: string; status: string; balanceDue: number }) => [i.number, i.status, i.balanceDue]),
+    ).toEqual([
       ['PNS-001', 'overdue', 118_000],
       ['PNS-002', 'partially_paid', 100_000],
       ['PNS-003', 'paid', 0],
       ['PNS-004', 'draft', 0],
     ]);
-    expect(res.body[0]).toMatchObject({ daysOverdue: 9, totals: { taxable: 100_000, cgst: 9_000, sgst: 9_000, total: 118_000 } });
+    expect(res.body[0]).toMatchObject({
+      daysOverdue: 9,
+      totals: { taxable: 100_000, cgst: 9_000, sgst: 9_000, total: 118_000 },
+    });
   });
 
   it('filters by status', async () => {

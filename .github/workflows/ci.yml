@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+      - name: Format check
+        run: npm run format:check
       - name: Build
         run: npm run build
       - name: Lint
@@ -66,6 +68,7 @@ jobs:
         run: |
           PORT=4000 node apps/api/dist/main.js &
           for i in $(seq 1 30); do curl -sf http://localhost:4000/api/health && break; sleep 1; done
+          curl -sf http://localhost:4000/docs-json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s);console.log('OpenAPI paths:',Object.keys(d.paths).join(', '))})"
           curl -sf http://localhost:4000/api/invoices/summary > summary.json
           cat summary.json; echo
           node -e "

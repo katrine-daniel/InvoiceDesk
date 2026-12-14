@@ -1,4 +1,4 @@
-import { invoiceStatus, invoiceTotals } from '@invoicedesk/core';
+import { invoiceStatus, invoiceTotals } from '@invoicedesk/shared';
 import { Prisma } from '../src/generated/prisma/client';
 import { describe, expect, it } from 'vitest';
 import { fromISODate, toCoreInvoice, toISODate, type InvoiceWithDetails } from '../src/mapping';
@@ -17,9 +17,15 @@ function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
     createdAt: new Date('2026-12-01T05:00:00Z'),
     updatedAt: new Date('2026-12-01T05:00:00Z'),
     customer: { name: 'Gupta Hardware' },
-    lines: [
+    items: [
       { position: 2, description: 'Installation', quantity: new Prisma.Decimal('1'), unitPrice: 50_000, gstRate: 18 },
-      { position: 1, description: 'Steel rod (kg)', quantity: new Prisma.Decimal('12.5'), unitPrice: 8_000, gstRate: 18 },
+      {
+        position: 1,
+        description: 'Steel rod (kg)',
+        quantity: new Prisma.Decimal('12.5'),
+        unitPrice: 8_000,
+        gstRate: 18,
+      },
     ],
     payments: [{ date: fromISODate('2026-12-05'), amount: 50_000 }],
     ...overrides,
@@ -53,7 +59,9 @@ describe('toCoreInvoice', () => {
   });
 
   it('refuses a GST rate that is not a slab', () => {
-    const bad = row({ lines: [{ position: 1, description: 'x', quantity: new Prisma.Decimal(1), unitPrice: 100, gstRate: 15 }] });
+    const bad = row({
+      items: [{ position: 1, description: 'x', quantity: new Prisma.Decimal(1), unitPrice: 100, gstRate: 15 }],
+    });
     expect(() => toCoreInvoice(bad)).toThrow(/15%/);
   });
 });

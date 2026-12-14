@@ -1,4 +1,4 @@
-import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/core';
+import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/shared';
 import Link from 'next/link';
 import { StatusBadge } from '../components/StatusBadge';
 import { loadDashboard } from '../lib/data';
@@ -21,15 +21,28 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-bold sm:text-3xl">Invoices</h1>
         </div>
         {source === 'demo' && (
-          <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Demo data · fictional business</span>
+          <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
+            Demo data · fictional business
+          </span>
         )}
       </header>
 
-      {notice && <p className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{notice}</p>}
+      {notice && (
+        <p className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{notice}</p>
+      )}
 
       <section aria-label="Summary" className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card label="Outstanding" value={formatINR(summary.outstanding)} hint={`${summary.counts.due + summary.counts.partially_paid + summary.counts.overdue} open invoices`} />
-        <Card label="Overdue" value={formatINR(summary.overdue)} hint={`${summary.counts.overdue} past due date`} tone="red" />
+        <Card
+          label="Outstanding"
+          value={formatINR(summary.outstanding)}
+          hint={`${summary.counts.due + summary.counts.partially_paid + summary.counts.overdue} open invoices`}
+        />
+        <Card
+          label="Overdue"
+          value={formatINR(summary.overdue)}
+          hint={`${summary.counts.overdue} past due date`}
+          tone="red"
+        />
         <Card label="Collected" value={formatINR(summary.collected)} hint="on issued invoices" tone="green" />
         <Card label="Drafts" value={String(summary.counts.draft)} hint="not yet sent" />
       </section>
@@ -37,7 +50,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <nav aria-label="Filter by status" className="mb-4 flex flex-wrap gap-2">
         <Tab href="/" active={!status} label="All" count={invoices.length} />
         {tabs.map((s) => (
-          <Tab key={s} href={`/?status=${s}`} active={status === s} label={STATUS_LABELS[s]} count={summary.counts[s]} />
+          <Tab
+            key={s}
+            href={`/?status=${s}`}
+            active={status === s}
+            label={STATUS_LABELS[s]}
+            count={summary.counts[s]}
+          />
         ))}
       </nav>
 
@@ -45,13 +64,27 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
-              <th scope="col" className="px-4 py-3">Invoice</th>
-              <th scope="col" className="px-4 py-3">Customer</th>
-              <th scope="col" className="px-4 py-3">Issued</th>
-              <th scope="col" className="px-4 py-3">Due</th>
-              <th scope="col" className="px-4 py-3 text-right">Total</th>
-              <th scope="col" className="px-4 py-3 text-right">Balance</th>
-              <th scope="col" className="px-4 py-3">Status</th>
+              <th scope="col" className="px-4 py-3">
+                Invoice
+              </th>
+              <th scope="col" className="px-4 py-3">
+                Customer
+              </th>
+              <th scope="col" className="px-4 py-3">
+                Issued
+              </th>
+              <th scope="col" className="px-4 py-3">
+                Due
+              </th>
+              <th scope="col" className="px-4 py-3 text-right">
+                Total
+              </th>
+              <th scope="col" className="px-4 py-3 text-right">
+                Balance
+              </th>
+              <th scope="col" className="px-4 py-3">
+                Status
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -81,7 +114,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         </table>
       </div>
 
-      <p className="mt-4 text-xs text-slate-500">Amounts include GST. Status is worked out from the due date and payments received.</p>
+      <p className="mt-4 text-xs text-slate-500">
+        Amounts include GST. Status is worked out from the due date and payments received.
+      </p>
     </main>
   );
 }
@@ -103,7 +138,9 @@ function Tab({ href, active, label, count }: { href: string; active: boolean; la
       href={href}
       aria-current={active ? 'page' : undefined}
       className={`rounded-full px-3 py-1 text-sm font-medium ring-1 ring-inset ${
-        active ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-100'
+        active
+          ? 'bg-indigo-600 text-white ring-indigo-600'
+          : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-100'
       }`}
     >
       {label} <span className={active ? 'text-indigo-100' : 'text-slate-400'}>{count}</span>

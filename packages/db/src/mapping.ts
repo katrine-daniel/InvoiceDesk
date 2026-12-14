@@ -1,17 +1,17 @@
-import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/core';
-import type { Customer, Invoice, InvoiceLine, Payment, Prisma } from './generated/prisma/client';
+import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/shared';
+import type { Customer, Invoice, InvoiceItem, Payment, Prisma } from './generated/prisma/client';
 
-/** An invoice row loaded with everything @invoicedesk/core needs. */
+/** An invoice row loaded with everything @invoicedesk/shared needs. */
 export type InvoiceWithDetails = Invoice & {
   customer: Pick<Customer, 'name'>;
-  lines: Pick<InvoiceLine, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate'>[];
+  items: Pick<InvoiceItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate'>[];
   payments: Pick<Payment, 'date' | 'amount'>[];
 };
 
 /** The `include` that loads an invoice in the shape `toCoreInvoice` expects. */
 export const invoiceDetails = {
   customer: { select: { name: true } },
-  lines: { orderBy: { position: 'asc' } },
+  items: { orderBy: { position: 'asc' } },
   payments: { orderBy: { date: 'asc' } },
 } satisfies Prisma.InvoiceInclude;
 
@@ -26,7 +26,8 @@ export function fromISODate(date: string): Date {
 }
 
 function toGstRate(rate: number): GstRate {
-  if (!(GST_RATES as readonly number[]).includes(rate)) throw new RangeError(`Unsupported GST rate in database: ${rate}%`);
+  if (!(GST_RATES as readonly number[]).includes(rate))
+    throw new RangeError(`Unsupported GST rate in database: ${rate}%`);
   return rate as GstRate;
 }
 
@@ -40,7 +41,7 @@ export function toCoreInvoice(row: InvoiceWithDetails): CoreInvoice {
     dueDate: toISODate(row.dueDate),
     supplyType: row.supplyType,
     state: row.state,
-    lines: [...row.lines]
+    lines: [...row.items]
       .sort((a, b) => a.position - b.position)
       .map((l) => ({
         description: l.description,

@@ -1,4 +1,4 @@
-import type { InvoiceStatus } from '@invoicedesk/core';
+import type { InvoiceStatus } from '@invoicedesk/shared';
 import { STATUS_LABELS } from '../lib/format';
 
 const STYLES: Record<InvoiceStatus, string> = {
@@ -12,7 +12,9 @@ const STYLES: Record<InvoiceStatus, string> = {
 
 export function StatusBadge({ status, daysOverdue }: { status: InvoiceStatus; daysOverdue?: number }) {
   return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${STYLES[status]}`}>
+    <span
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${STYLES[status]}`}
+    >
       {STATUS_LABELS[status]}
       {status === 'overdue' && daysOverdue ? ` · ${daysOverdue}d` : null}
     </span>

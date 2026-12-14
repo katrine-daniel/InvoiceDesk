@@ -1,4 +1,4 @@
-import type { Invoice } from '@invoicedesk/core';
+import type { Invoice } from '@invoicedesk/shared';
 import { invoiceDetails, toCoreInvoice, type PrismaClient } from '@invoicedesk/db';
 
 /** Where invoices come from. The API depends on this, so tests can swap in plain data. */

@@ -1,5 +1,5 @@
 {
-  "name": "@invoicedesk/core",
+  "name": "@invoicedesk/shared",
   "version": "0.1.0",
   "private": true,
   "description": "Invoice rules shared by the InvoiceDesk API and web app: GST totals, payment status and summaries.",

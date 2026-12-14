@@ -31,7 +31,14 @@ export function invoiceView(invoice: Invoice, today: ISODate): InvoiceView {
 }
 
 /** Every status, in the order screens list them. */
-export const INVOICE_STATUSES: readonly InvoiceStatus[] = ['overdue', 'due', 'partially_paid', 'paid', 'draft', 'cancelled'];
+export const INVOICE_STATUSES: readonly InvoiceStatus[] = [
+  'overdue',
+  'due',
+  'partially_paid',
+  'paid',
+  'draft',
+  'cancelled',
+];
 
 export function isInvoiceStatus(value: string): value is InvoiceStatus {
   return (INVOICE_STATUSES as readonly string[]).includes(value);

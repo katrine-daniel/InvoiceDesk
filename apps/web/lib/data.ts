@@ -1,4 +1,11 @@
-import { invoiceView, summarize, todayIn, type InvoiceSummary, type InvoiceView, type ISODate } from '@invoicedesk/core';
+import {
+  invoiceView,
+  summarize,
+  todayIn,
+  type InvoiceSummary,
+  type InvoiceView,
+  type ISODate,
+} from '@invoicedesk/shared';
 import { demoInvoices } from './demo';
 
 export interface Dashboard {
@@ -17,7 +24,11 @@ interface Options {
   fetchImpl?: typeof fetch;
 }
 
-export async function loadDashboard({ apiUrl, today = todayIn(), fetchImpl = fetch }: Options = {}): Promise<Dashboard> {
+export async function loadDashboard({
+  apiUrl,
+  today = todayIn(),
+  fetchImpl = fetch,
+}: Options = {}): Promise<Dashboard> {
   if (apiUrl) {
     try {
       const base = apiUrl.replace(/\/+$/, '');
@@ -27,7 +38,10 @@ export async function loadDashboard({ apiUrl, today = todayIn(), fetchImpl = fet
       ]);
       return { source: 'api', invoices, summary };
     } catch (error) {
-      return { ...demo(today), notice: `The API could not be reached (${(error as Error).message}), so demo data is shown.` };
+      return {
+        ...demo(today),
+        notice: `The API could not be reached (${(error as Error).message}), so demo data is shown.`,
+      };
     }
   }
   return demo(today);
