@@ -1,4 +1,4 @@
-import type { InvoiceStatus, ISODate } from '@invoicedesk/core';
+import type { InvoiceStatus, ISODate } from '@invoicedesk/shared';
 
 const dateFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 

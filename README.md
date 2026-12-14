@@ -22,13 +22,13 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 ## Project layout
 
 ```
-packages/core   Invoice rules shared by the API and the web app (no I/O, fully unit-tested)
+packages/shared   Invoice rules shared by the API and the web app (no I/O, fully unit-tested)
 packages/db     Database schema, migrations and demo seed (Prisma + PostgreSQL)
 apps/api        REST API (NestJS)
 apps/web        Web app (Next.js + Tailwind)
 ```
 
-### Rules in `@invoicedesk/core`
+### Rules in `@invoicedesk/shared`
 
 - **Money is stored in paise** (whole numbers), so totals never pick up floating-point errors.
 - **GST per line**: intra-state supplies split tax into CGST and SGST (the odd paisa goes to SGST so the two always add up); inter-state supplies charge IGST.

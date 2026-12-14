@@ -1,6 +1,6 @@
 // InvoiceDesk database schema.
 // Money is stored in paise (Int), dates without time as DATE, and payment status is never stored:
-// it is derived from the invoice and its payments by @invoicedesk/core.
+// it is derived from the invoice and its payments by @invoicedesk/shared.
 
 generator client {
   provider     = "prisma-client"

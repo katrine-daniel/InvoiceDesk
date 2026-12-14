@@ -1,7 +1,7 @@
-import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/core';
+import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/shared';
 import type { Customer, Invoice, InvoiceLine, Payment, Prisma } from './generated/prisma/client';
 
-/** An invoice row loaded with everything @invoicedesk/core needs. */
+/** An invoice row loaded with everything @invoicedesk/shared needs. */
 export type InvoiceWithDetails = Invoice & {
   customer: Pick<Customer, 'name'>;
   lines: Pick<InvoiceLine, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate'>[];

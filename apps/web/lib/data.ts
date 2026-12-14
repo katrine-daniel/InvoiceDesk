@@ -1,4 +1,4 @@
-import { invoiceView, summarize, todayIn, type InvoiceSummary, type InvoiceView, type ISODate } from '@invoicedesk/core';
+import { invoiceView, summarize, todayIn, type InvoiceSummary, type InvoiceView, type ISODate } from '@invoicedesk/shared';
 import { demoInvoices } from './demo';
 
 export interface Dashboard {

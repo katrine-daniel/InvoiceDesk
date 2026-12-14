@@ -4,7 +4,7 @@
  *
  *   DATABASE_URL=postgresql://... npm run seed -w @invoicedesk/db
  */
-import { todayIn } from '@invoicedesk/core';
+import { todayIn } from '@invoicedesk/shared';
 import { createPrismaClient, fromISODate, type InvoiceState, type PaymentMethod } from '../src';
 
 const prisma = createPrismaClient();

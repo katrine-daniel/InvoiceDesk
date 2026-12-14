@@ -1,4 +1,4 @@
-import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/core';
+import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/shared';
 import Link from 'next/link';
 import { StatusBadge } from '../components/StatusBadge';
 import { loadDashboard } from '../lib/data';

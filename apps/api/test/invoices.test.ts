@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { Invoice } from '@invoicedesk/core';
+import type { Invoice } from '@invoicedesk/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';

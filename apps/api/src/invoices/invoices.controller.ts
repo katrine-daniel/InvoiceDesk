@@ -1,4 +1,4 @@
-import { INVOICE_STATUSES, isInvoiceStatus, isValidISODate, todayIn, type InvoiceStatus, type ISODate } from '@invoicedesk/core';
+import { INVOICE_STATUSES, isInvoiceStatus, isValidISODate, todayIn, type InvoiceStatus, type ISODate } from '@invoicedesk/shared';
 import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
 

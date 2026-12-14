@@ -13,7 +13,7 @@
     "dev": "tsc -p tsconfig.build.json --watch"
   },
   "dependencies": {
-    "@invoicedesk/core": "0.1.0",
+    "@invoicedesk/shared": "0.1.0",
     "@invoicedesk/db": "0.1.0",
     "@nestjs/common": "11.2.12",
     "@nestjs/core": "11.2.12",

@@ -1,4 +1,4 @@
-import { invoiceView, summarize, type InvoiceStatus, type InvoiceSummary, type InvoiceView, type ISODate } from '@invoicedesk/core';
+import { invoiceView, summarize, type InvoiceStatus, type InvoiceSummary, type InvoiceView, type ISODate } from '@invoicedesk/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { INVOICE_SOURCE, type InvoiceSource } from './invoice-source';
 

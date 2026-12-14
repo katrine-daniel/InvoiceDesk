@@ -5,8 +5,10 @@
   "description": "Invoice tracking for small businesses: upload bills, track dues, send reminders and export GST reports.",
   "license": "MIT",
   "workspaces": [
-    "packages/*",
-    "apps/*"
+    "packages/shared",
+    "packages/db",
+    "apps/api",
+    "apps/web"
   ],
   "engines": {
     "node": ">=20"
