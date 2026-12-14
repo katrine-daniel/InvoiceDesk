@@ -22,8 +22,36 @@ model Business {
   /// Two-digit GST state code (for example "06" for Haryana). Decides CGST+SGST versus IGST.
   stateCode String     @db.Char(2)
   createdAt DateTime   @default(now())
+  users     User[]
   customers Customer[]
   invoices  Invoice[]
+}
+
+enum UserRole {
+  /// Runs the business account: settings, users and everything below.
+  owner
+  /// Creates and edits invoices, records payments and runs reports.
+  accountant
+  /// Read-only access.
+  viewer
+}
+
+/// A person who signs in to InvoiceDesk. Each user belongs to one business.
+model User {
+  id           String    @id @default(cuid())
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// Stored lower-case; unique across all businesses because it is the sign-in name.
+  email        String    @unique
+  name         String
+  /// Password hash (never the password). Null until the user sets a password.
+  passwordHash String?
+  role         UserRole  @default(owner)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([businessId])
 }
 
 model Customer {
@@ -66,18 +94,19 @@ model Invoice {
   notes      String?
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
-  lines      InvoiceLine[]
+  items      InvoiceItem[]
   payments   Payment[]
 
   @@unique([businessId, number])
   @@index([businessId, dueDate])
 }
 
-model InvoiceLine {
+/// One line item on an invoice.
+model InvoiceItem {
   id          String  @id @default(cuid())
   invoiceId   String
   invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  /// Order of the line on the invoice, starting at 1.
+  /// Order of the item on the invoice, starting at 1.
   position    Int
   description String
   /// Up to three decimals, for goods sold by weight or length.

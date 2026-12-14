@@ -20,10 +20,16 @@ type Line = [description: string, quantity: string, unitPriceRupees: number, gst
 type Pay = [daysFromToday: number, rupees: number, method: PaymentMethod];
 
 async function main(): Promise<void> {
+  // Deleting the business cascades to its users, customers, invoices, items and payments.
   await prisma.business.deleteMany({ where: { name: 'Print N Sign Studio (demo)' } });
 
   const business = await prisma.business.create({
     data: { name: 'Print N Sign Studio (demo)', gstin: '06AAAAA0000A1Z5', stateCode: '06' },
+  });
+
+  // A sign-in user for the demo business. No password yet: sign-in arrives with authentication.
+  await prisma.user.create({
+    data: { businessId: business.id, email: 'owner@printnsign.example', name: 'Demo Owner', role: 'owner' },
   });
 
   const customers = await Promise.all(
@@ -69,7 +75,7 @@ async function main(): Promise<void> {
         dueDate: day(inv.issued + inv.termsDays),
         supplyType: inv.customer.stateCode === business.stateCode ? 'intra_state' : 'inter_state',
         state: inv.state,
-        lines: {
+        items: {
           create: inv.lines.map(([description, quantity, unitPriceRupees, gstRate], i) => ({
             position: i + 1,
             description,
@@ -85,7 +91,7 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log(`Seeded "${business.name}" with ${customers.length} customers and ${invoices.length} invoices.`);
+  console.log(`Seeded "${business.name}" with 1 user, ${customers.length} customers and ${invoices.length} invoices.`);
 }
 
 main()
