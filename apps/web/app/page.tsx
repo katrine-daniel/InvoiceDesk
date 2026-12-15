@@ -1,15 +1,32 @@
 import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/shared';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { StatusBadge } from '../components/StatusBadge';
-import { loadDashboard } from '../lib/data';
+import { loadDashboard, SignInRequiredError, type Dashboard } from '../lib/data';
 import { formatDate, STATUS_LABELS } from '../lib/format';
+import { ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/session';
+import { logoutAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status: requested } = await searchParams;
   const status: InvoiceStatus | undefined = requested && isInvoiceStatus(requested) ? requested : undefined;
-  const { source, notice, invoices, summary } = await loadDashboard({ apiUrl: process.env.INVOICEDESK_API_URL });
+  const jar = await cookies();
+  let dashboard: Dashboard;
+  try {
+    dashboard = await loadDashboard({
+      apiUrl: process.env.INVOICEDESK_API_URL,
+      accessToken: jar.get(ACCESS_COOKIE)?.value,
+    });
+  } catch (error) {
+    if (!(error instanceof SignInRequiredError)) throw error;
+    // No valid access token: get a new one with the refresh token, or sign in.
+    const here = encodeURIComponent(status ? `/?status=${status}` : '/');
+    redirect(jar.has(REFRESH_COOKIE) ? `/auth/refresh?next=${here}` : `/login?next=${here}`);
+  }
+  const { source, notice, invoices, summary } = dashboard;
   const shown = status ? invoices.filter((i) => i.status === status) : invoices;
   const tabs = INVOICE_STATUSES.filter((s) => summary.counts[s] > 0 || s === status);
 
@@ -24,6 +41,16 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
             Demo data · fictional business
           </span>
+        )}
+        {source === 'api' && (
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="rounded-md px-3 py-1 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
+            >
+              Sign out
+            </button>
+          </form>
         )}
       </header>
 

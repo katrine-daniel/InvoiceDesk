@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadDashboard } from '../lib/data';
+import { loadDashboard, SignInRequiredError } from '../lib/data';
 import { addDays, demoInvoices } from '../lib/demo';
 import { formatDate } from '../lib/format';
 
@@ -20,10 +20,12 @@ describe('demo data', () => {
 });
 
 describe('API data', () => {
-  it('uses the API when it answers', async () => {
+  it('uses the API when it answers, with the access token', async () => {
     const urls: string[] = [];
-    const fetchImpl = (async (url: string) => {
+    const auth: string[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
       urls.push(url);
+      auth.push(new Headers(init?.headers).get('authorization') ?? '');
       const body = url.includes('/summary')
         ? {
             outstanding: 1,
@@ -34,8 +36,9 @@ describe('API data', () => {
         : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
-    const result = await loadDashboard({ apiUrl: 'http://api.test/api/', today, fetchImpl });
+    const result = await loadDashboard({ apiUrl: 'http://api.test/api/', accessToken: 'tok', today, fetchImpl });
     expect(result.source).toBe('api');
+    expect(auth).toEqual(['Bearer tok', 'Bearer tok']);
     expect(result.summary.outstanding).toBe(1);
     expect(urls.sort()).toEqual([
       'http://api.test/api/invoices/summary?today=2026-12-10',
@@ -45,9 +48,19 @@ describe('API data', () => {
 
   it('falls back to demo data and says why when the API fails', async () => {
     const fetchImpl = (async () => new Response('down', { status: 503 })) as unknown as typeof fetch;
-    const result = await loadDashboard({ apiUrl: 'http://api.test/api', today, fetchImpl });
+    const result = await loadDashboard({ apiUrl: 'http://api.test/api', accessToken: 'tok', today, fetchImpl });
     expect(result.source).toBe('demo');
     expect(result.notice).toMatch(/HTTP 503/);
+  });
+
+  it('asks for sign-in instead of showing demo data when the API wants a token', async () => {
+    const fetchImpl = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+    await expect(loadDashboard({ apiUrl: 'http://api.test/api', today, fetchImpl })).rejects.toBeInstanceOf(
+      SignInRequiredError,
+    );
+    await expect(
+      loadDashboard({ apiUrl: 'http://api.test/api', accessToken: 'expired', today, fetchImpl }),
+    ).rejects.toBeInstanceOf(SignInRequiredError);
   });
 });
 
