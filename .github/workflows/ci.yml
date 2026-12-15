@@ -62,18 +62,16 @@ jobs:
       - run: npm run build
       - name: Apply migrations
         run: npm run migrate:deploy -w @invoicedesk/db
+      - name: Generate a throwaway JWT secret and demo password for this run
+        run: |
+          secret="$(openssl rand -hex 32)"; password="demo-1-$(openssl rand -hex 12)"
+          echo "::add-mask::$secret"; echo "::add-mask::$password"
+          echo "JWT_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "DEMO_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Seed demo data
         run: npm run seed -w @invoicedesk/db
-      - name: Query the API
+      - name: Check sign-in, roles and per-business data against the running API
         run: |
-          PORT=4000 node apps/api/dist/main.js &
+          PORT=4000 node apps/api/dist/main.js > api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4000/api/health && break; sleep 1; done
-          curl -sf http://localhost:4000/docs-json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s);console.log('OpenAPI paths:',Object.keys(d.paths).join(', '))})"
-          curl -sf http://localhost:4000/api/invoices/summary > summary.json
-          cat summary.json; echo
-          node -e "
-            const { counts } = require('./summary.json');
-            const expected = { draft: 1, cancelled: 0, paid: 1, partially_paid: 2, due: 2, overdue: 1 };
-            if (JSON.stringify(counts) !== JSON.stringify(expected)) {
-              console.error('Expected counts', expected, 'but got', counts); process.exit(1);
-            }"
+          API_URL=http://localhost:4000 node scripts/smoke-api.mjs || { cat api.log; exit 1; }
