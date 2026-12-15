@@ -11,9 +11,17 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setDescription(
       'Invoices, payments and GST summaries for small businesses in India. ' +
         'Money is in paise (₹1 = 100 paise) and dates are YYYY-MM-DD. ' +
-        `Invoice status is one of: ${INVOICE_STATUSES.join(', ')}.`,
+        `Invoice status is one of: ${INVOICE_STATUSES.join(', ')}. ` +
+        'Sign in with POST /api/auth/login and send the access token as `Authorization: Bearer <token>`; ' +
+        'every request only sees the data of the signed-in user’s business.',
     )
-    .setVersion('0.1.0')
+    .setVersion('0.2.0')
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      description: 'Access token from POST /api/auth/login',
+    })
     .build();
   return SwaggerModule.createDocument(app, config);
 }

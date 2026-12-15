@@ -3,8 +3,12 @@
  * Dates are relative to today so the demo always shows every status. All names are fictional.
  *
  *   DATABASE_URL=postgresql://... npm run seed -w @invoicedesk/db
+ *
+ * Set DEMO_PASSWORD to give the demo owner (owner@printnsign.example) a password so you can sign in.
+ * Without it the user is created with no password and cannot sign in. No password is stored in the repo.
  */
-import { todayIn } from '@invoicedesk/shared';
+import { passwordSchema, todayIn } from '@invoicedesk/shared';
+import { hash } from 'bcryptjs';
 import { createPrismaClient, fromISODate, type InvoiceState, type PaymentMethod } from '../src';
 
 const prisma = createPrismaClient();
@@ -27,9 +31,18 @@ async function main(): Promise<void> {
     data: { name: 'Print N Sign Studio (demo)', gstin: '06AAAAA0000A1Z5', stateCode: '06' },
   });
 
-  // A sign-in user for the demo business. No password yet: sign-in arrives with authentication.
+  // The demo owner. The password comes from DEMO_PASSWORD, so none is written into the repository.
+  const demoPassword = process.env.DEMO_PASSWORD;
+  if (demoPassword !== undefined && !passwordSchema.safeParse(demoPassword).success)
+    throw new Error('DEMO_PASSWORD must be 8 to 72 bytes long with at least one letter and one digit.');
   await prisma.user.create({
-    data: { businessId: business.id, email: 'owner@printnsign.example', name: 'Demo Owner', role: 'owner' },
+    data: {
+      businessId: business.id,
+      email: 'owner@printnsign.example',
+      name: 'Demo Owner',
+      role: 'owner',
+      passwordHash: demoPassword ? await hash(demoPassword, 12) : null,
+    },
   });
 
   const customers = await Promise.all(
@@ -154,6 +167,11 @@ async function main(): Promise<void> {
   }
 
   console.log(`Seeded "${business.name}" with 1 user, ${customers.length} customers and ${invoices.length} invoices.`);
+  console.log(
+    demoPassword
+      ? 'Sign in as owner@printnsign.example with the password from DEMO_PASSWORD.'
+      : 'The demo user has no password; set DEMO_PASSWORD and seed again to sign in as owner@printnsign.example.',
+  );
 }
 
 main()

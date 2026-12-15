@@ -2,7 +2,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client';
 
 export { Prisma, PrismaClient } from './generated/prisma/client';
-export type { Business, Customer, Invoice, InvoiceItem, Payment, User } from './generated/prisma/client';
+export type { Business, Customer, Invoice, InvoiceItem, Payment, RefreshToken, User } from './generated/prisma/client';
 export * from './generated/prisma/enums';
 export * from './mapping';
 

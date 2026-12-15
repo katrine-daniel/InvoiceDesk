@@ -3,11 +3,21 @@ import {
   isInvoiceStatus,
   isValidISODate,
   todayIn,
+  type AuthUser,
   type InvoiceStatus,
   type ISODate,
 } from '@invoicedesk/shared';
 import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators';
 import { InvoicesService } from './invoices.service';
 
 const todayQuery = {
@@ -18,19 +28,21 @@ const todayQuery = {
 } as const;
 
 @ApiTags('invoices')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing, invalid or expired access token' })
 @Controller('invoices')
 export class InvoicesController {
   constructor(@Inject(InvoicesService) private readonly invoices: InvoicesService) {}
 
-  /** GET /invoices?status=overdue&today=2026-12-10 — `today` defaults to the current date in India. */
+  /** GET /invoices?status=overdue&today=2026-12-10 — the signed-in user's business only. */
   @Get()
   @ApiOperation({ summary: 'List invoices with status, GST totals and balance due, newest first' })
   @ApiQuery({ name: 'status', required: false, enum: INVOICE_STATUSES })
   @ApiQuery(todayQuery)
   @ApiOkResponse({ description: 'Array of invoices. Amounts are in paise.' })
   @ApiBadRequestResponse({ description: 'Unknown status or a date that is not YYYY-MM-DD' })
-  list(@Query('status') status?: string, @Query('today') today?: string) {
-    return this.invoices.list(parseToday(today), parseStatus(status));
+  list(@CurrentUser() user: AuthUser, @Query('status') status?: string, @Query('today') today?: string) {
+    return this.invoices.list(user.businessId, parseToday(today), parseStatus(status));
   }
 
   /** GET /invoices/summary — outstanding, overdue and collected totals plus a count per status. */
@@ -39,8 +51,8 @@ export class InvoicesController {
   @ApiQuery(todayQuery)
   @ApiOkResponse({ description: 'Totals in paise and invoice counts by status.' })
   @ApiBadRequestResponse({ description: 'A date that is not YYYY-MM-DD' })
-  summary(@Query('today') today?: string) {
-    return this.invoices.summary(parseToday(today));
+  summary(@CurrentUser() user: AuthUser, @Query('today') today?: string) {
+    return this.invoices.summary(user.businessId, parseToday(today));
   }
 }
 

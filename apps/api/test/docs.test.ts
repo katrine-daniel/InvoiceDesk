@@ -1,45 +1,50 @@
-import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HealthController } from '../src/health.controller';
-import { INVOICE_SOURCE } from '../src/invoices/invoice-source';
-import { InvoicesController } from '../src/invoices/invoices.controller';
-import { InvoicesService } from '../src/invoices/invoices.service';
-import { setupSwagger } from '../src/swagger';
+import { createTestApp, type TestApp } from './support';
 
 describe('API docs', () => {
-  let app: INestApplication;
+  let t: TestApp;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController, InvoicesController],
-      providers: [InvoicesService, { provide: INVOICE_SOURCE, useValue: { listInvoices: async () => [] } }],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    setupSwagger(app);
-    await app.init();
+    t = await createTestApp();
   });
 
   afterAll(async () => {
-    await app.close();
+    await t.app.close();
   });
 
-  it('serves Swagger UI at /docs', async () => {
-    const res = await request(app.getHttpServer()).get('/docs').redirects(1).expect(200);
+  it('serves Swagger UI at /docs without signing in', async () => {
+    const res = await t.http().get('/docs').redirects(1).expect(200);
     expect(res.text).toContain('swagger-ui');
     expect(res.text).toContain('InvoiceDesk API docs');
   });
 
   it('describes every endpoint in the OpenAPI document', async () => {
-    const res = await request(app.getHttpServer()).get('/docs-json').expect(200);
+    const res = await t.http().get('/docs-json').expect(200);
     expect(res.body.info.title).toBe('InvoiceDesk API');
-    expect(Object.keys(res.body.paths).sort()).toEqual(['/api/health', '/api/invoices', '/api/invoices/summary']);
+    expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/api/auth/login',
+      '/api/auth/logout',
+      '/api/auth/me',
+      '/api/auth/refresh',
+      '/api/auth/register',
+      '/api/business',
+      '/api/health',
+      '/api/invoices',
+      '/api/invoices/summary',
+      '/api/users',
+    ]);
     const statusParam = res.body.paths['/api/invoices'].get.parameters.find(
       (p: { name: string }) => p.name === 'status',
     );
     expect(statusParam.schema.enum).toContain('overdue');
+  });
+
+  it('documents bearer sign-in and request bodies from the shared schemas', async () => {
+    const res = await t.http().get('/docs-json').expect(200);
+    expect(res.body.components.securitySchemes.bearer).toMatchObject({ type: 'http', scheme: 'bearer' });
+    expect(res.body.paths['/api/invoices'].get.security).toEqual([{ bearer: [] }]);
+    const register = res.body.paths['/api/auth/register'].post.requestBody.content['application/json'].schema;
+    expect(register.required).toEqual(expect.arrayContaining(['businessName', 'email', 'password', 'stateCode']));
+    expect(register.properties.password.minLength).toBe(8);
   });
 });

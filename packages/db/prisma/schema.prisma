@@ -38,20 +38,40 @@ enum UserRole {
 
 /// A person who signs in to InvoiceDesk. Each user belongs to one business.
 model User {
-  id           String    @id @default(cuid())
-  businessId   String
-  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id            String         @id @default(cuid())
+  businessId    String
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   /// Stored lower-case; unique across all businesses because it is the sign-in name.
-  email        String    @unique
-  name         String
+  email         String         @unique
+  name          String
   /// Password hash (never the password). Null until the user sets a password.
-  passwordHash String?
-  role         UserRole  @default(owner)
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  passwordHash  String?
+  role          UserRole       @default(owner)
+  lastLoginAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
 
   @@index([businessId])
+}
+
+/// A refresh token, stored only as its SHA-256 hash. Each refresh replaces the token with a new one in the
+/// same family; presenting a token that was already replaced revokes the whole family (likely theft).
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Every token issued from one sign-in shares a family id.
+  familyId  String
+  /// SHA-256 of the token, hex encoded. The token itself is never stored.
+  tokenHash String    @unique
+  expiresAt DateTime
+  /// Set when the token is used, signed out or revoked. A token is valid only while this is null.
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
 }
 
 model Customer {
