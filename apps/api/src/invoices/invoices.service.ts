@@ -13,12 +13,12 @@ import { INVOICE_SOURCE, type InvoiceSource } from './invoice-source';
 export class InvoicesService {
   constructor(@Inject(INVOICE_SOURCE) private readonly source: InvoiceSource) {}
 
-  async list(today: ISODate, status?: InvoiceStatus): Promise<InvoiceView[]> {
-    const views = (await this.source.listInvoices()).map((invoice) => invoiceView(invoice, today));
+  async list(businessId: string, today: ISODate, status?: InvoiceStatus): Promise<InvoiceView[]> {
+    const views = (await this.source.listInvoices(businessId)).map((invoice) => invoiceView(invoice, today));
     return status ? views.filter((v) => v.status === status) : views;
   }
 
-  async summary(today: ISODate): Promise<InvoiceSummary> {
-    return summarize(await this.source.listInvoices(), today);
+  async summary(businessId: string, today: ISODate): Promise<InvoiceSummary> {
+    return summarize(await this.source.listInvoices(businessId), today);
   }
 }

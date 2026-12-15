@@ -1,13 +1,6 @@
-import 'reflect-metadata';
 import type { Invoice } from '@invoicedesk/shared';
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HealthController } from '../src/health.controller';
-import { INVOICE_SOURCE, type InvoiceSource } from '../src/invoices/invoice-source';
-import { InvoicesController } from '../src/invoices/invoices.controller';
-import { InvoicesService } from '../src/invoices/invoices.service';
+import { createTestApp, registerBusiness, type TestApp } from './support';
 
 const base = {
   customerName: 'Sharma Traders',
@@ -26,31 +19,32 @@ const invoices: Invoice[] = [
   { ...base, id: 'd', number: 'PNS-004', dueDate: '2026-12-31', state: 'draft' },
 ];
 
-const source: InvoiceSource = { listInvoices: async () => invoices };
-
 describe('Invoices API', () => {
-  let app: INestApplication;
+  let t: TestApp;
+  let auth: { Authorization: string };
+  let otherAuth: { Authorization: string };
+  const get = (url: string, headers = auth) => t.http().get(url).set(headers);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController, InvoicesController],
-      providers: [InvoicesService, { provide: INVOICE_SOURCE, useValue: source }],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    await app.init();
+    t = await createTestApp();
+    const mine = await registerBusiness(t);
+    const other = await registerBusiness(t, { businessName: 'Other Shop (demo)', email: 'other@example.com' });
+    t.invoices.set(mine.businessId, invoices);
+    t.invoices.set(other.businessId, [{ ...base, id: 'z', number: 'OTH-001', dueDate: '2026-12-01' }]);
+    auth = { Authorization: `Bearer ${mine.accessToken}` };
+    otherAuth = { Authorization: `Bearer ${other.accessToken}` };
   });
 
   afterAll(async () => {
-    await app.close();
+    await t.app.close();
   });
 
   it('reports health', async () => {
-    await request(app.getHttpServer()).get('/api/health').expect(200, { status: 'ok' });
+    await t.http().get('/api/health').expect(200, { status: 'ok' });
   });
 
   it('lists invoices with status, totals and balance', async () => {
-    const res = await request(app.getHttpServer()).get('/api/invoices?today=2026-12-10').expect(200);
+    const res = await get('/api/invoices?today=2026-12-10').expect(200);
     expect(
       res.body.map((i: { number: string; status: string; balanceDue: number }) => [i.number, i.status, i.balanceDue]),
     ).toEqual([
@@ -66,12 +60,12 @@ describe('Invoices API', () => {
   });
 
   it('filters by status', async () => {
-    const res = await request(app.getHttpServer()).get('/api/invoices?status=overdue&today=2026-12-10').expect(200);
+    const res = await get('/api/invoices?status=overdue&today=2026-12-10').expect(200);
     expect(res.body.map((i: { number: string }) => i.number)).toEqual(['PNS-001']);
   });
 
   it('returns dashboard totals', async () => {
-    const res = await request(app.getHttpServer()).get('/api/invoices/summary?today=2026-12-10').expect(200);
+    const res = await get('/api/invoices/summary?today=2026-12-10').expect(200);
     expect(res.body).toEqual({
       outstanding: 218_000,
       overdue: 118_000,
@@ -81,7 +75,21 @@ describe('Invoices API', () => {
   });
 
   it('rejects an unknown status or a bad date', async () => {
-    await request(app.getHttpServer()).get('/api/invoices?status=late').expect(400);
-    await request(app.getHttpServer()).get('/api/invoices?today=2026-02-30').expect(400);
+    await get('/api/invoices?status=late').expect(400);
+    await get('/api/invoices?today=2026-02-30').expect(400);
+  });
+
+  it('only shows the signed-in business its own invoices', async () => {
+    const res = await get('/api/invoices?today=2026-12-10', otherAuth).expect(200);
+    expect(res.body.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
+    const summary = await get('/api/invoices/summary?today=2026-12-10', otherAuth).expect(200);
+    expect(summary.body.counts.overdue).toBe(1);
+    expect(summary.body.outstanding).toBe(118_000);
+  });
+
+  it('ignores any business id the caller tries to pass', async () => {
+    const mine = [...t.invoices.keys()][0]!;
+    const res = await get(`/api/invoices?today=2026-12-10&businessId=${mine}`, otherAuth).expect(200);
+    expect(res.body.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
   });
 });
