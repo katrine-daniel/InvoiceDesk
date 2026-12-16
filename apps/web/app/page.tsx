@@ -1,62 +1,57 @@
-import { formatINR, INVOICE_STATUSES, isInvoiceStatus, type InvoiceStatus } from '@invoicedesk/shared';
+import { formatINR, INVOICE_STATUSES, type ListInvoicesQuery } from '@invoicedesk/shared';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { StatusBadge } from '../components/StatusBadge';
-import { loadDashboard, SignInRequiredError, type Dashboard } from '../lib/data';
-import { formatDate, STATUS_LABELS } from '../lib/format';
-import { ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/session';
-import { logoutAction } from './actions';
+import { AppHeader, InvoiceTable, Notice, Pagination } from '../components/ui';
+import { inputClass, primaryButton, secondaryButton } from '../components/styles';
+import { listQueryString, loadDashboard, parseListQuery, SignInRequiredError, type Dashboard } from '../lib/data';
+import { STATUS_LABELS } from '../lib/format';
+import { ACCESS_COOKIE } from '../lib/session';
+import { redirectToSignIn } from '../lib/server';
 
 export const dynamic = 'force-dynamic';
 
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status: requested } = await searchParams;
-  const status: InvoiceStatus | undefined = requested && isInvoiceStatus(requested) ? requested : undefined;
+type SearchParams = Record<string, string | string[] | undefined>;
+
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const query = parseListQuery(await searchParams);
+  const here = `/${listQueryString(query)}`;
   const jar = await cookies();
   let dashboard: Dashboard;
   try {
     dashboard = await loadDashboard({
       apiUrl: process.env.INVOICEDESK_API_URL,
       accessToken: jar.get(ACCESS_COOKIE)?.value,
+      query,
     });
   } catch (error) {
     if (!(error instanceof SignInRequiredError)) throw error;
     // No valid access token: get a new one with the refresh token, or sign in.
-    const here = encodeURIComponent(status ? `/?status=${status}` : '/');
-    redirect(jar.has(REFRESH_COOKIE) ? `/auth/refresh?next=${here}` : `/login?next=${here}`);
+    return redirectToSignIn(here);
   }
   const { source, notice, invoices, summary } = dashboard;
-  const shown = status ? invoices.filter((i) => i.status === status) : invoices;
-  const tabs = INVOICE_STATUSES.filter((s) => summary.counts[s] > 0 || s === status);
+  const demo = source === 'demo';
+  const total = Object.values(summary.counts).reduce((a, b) => a + b, 0);
+  const tabs = INVOICE_STATUSES.filter((s) => summary.counts[s] > 0 || s === query.status);
+  // Links keep the search and filters but start again at page 1.
+  const link = (patch: Partial<ListInvoicesQuery>) => `/${listQueryString({ ...query, page: 1, ...patch })}`;
+  const filtered = Boolean(query.search || query.status || query.from || query.to || query.customerId);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold tracking-wide text-indigo-600">INVOICEDESK</p>
-          <h1 className="text-2xl font-bold sm:text-3xl">Invoices</h1>
-        </div>
-        {source === 'demo' && (
-          <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
-            Demo data · fictional business
-          </span>
-        )}
-        {source === 'api' && (
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              className="rounded-md px-3 py-1 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
-            >
-              Sign out
-            </button>
-          </form>
-        )}
-      </header>
+      <AppHeader
+        title="Invoices"
+        active="invoices"
+        demo={demo}
+        actions={
+          !demo && (
+            <Link href="/invoices/new" className={primaryButton}>
+              New invoice
+            </Link>
+          )
+        }
+      />
 
-      {notice && (
-        <p className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{notice}</p>
-      )}
+      {notice && <Notice>{notice}</Notice>}
 
       <section aria-label="Summary" className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card
@@ -70,76 +65,79 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           hint={`${summary.counts.overdue} past due date`}
           tone="red"
         />
-        <Card label="Collected" value={formatINR(summary.collected)} hint="on issued invoices" tone="green" />
+        <Card label="Collected" value={formatINR(summary.collected)} hint="on sent invoices" tone="green" />
         <Card label="Drafts" value={String(summary.counts.draft)} hint="not yet sent" />
       </section>
 
+      <form role="search" action="/" className="mb-4 flex flex-wrap items-end gap-2">
+        {query.status && <input type="hidden" name="status" value={query.status} />}
+        {query.customerId && <input type="hidden" name="customerId" value={query.customerId} />}
+        <div className="min-w-56 flex-1">
+          <label htmlFor="search" className="block text-xs font-medium text-slate-600">
+            Search number or customer
+          </label>
+          <input id="search" name="search" type="search" defaultValue={query.search} className={inputClass} />
+        </div>
+        <div>
+          <label htmlFor="from" className="block text-xs font-medium text-slate-600">
+            Issued from
+          </label>
+          <input id="from" name="from" type="date" defaultValue={query.from} className={inputClass} />
+        </div>
+        <div>
+          <label htmlFor="to" className="block text-xs font-medium text-slate-600">
+            to
+          </label>
+          <input id="to" name="to" type="date" defaultValue={query.to} className={inputClass} />
+        </div>
+        <button type="submit" className={secondaryButton}>
+          Search
+        </button>
+        {filtered && (
+          <Link href="/" className="px-2 py-2 text-sm text-indigo-700 hover:underline">
+            Clear
+          </Link>
+        )}
+      </form>
+
       <nav aria-label="Filter by status" className="mb-4 flex flex-wrap gap-2">
-        <Tab href="/" active={!status} label="All" count={invoices.length} />
+        <Tab href={link({ status: undefined })} active={!query.status} label="All" count={total} />
         {tabs.map((s) => (
           <Tab
             key={s}
-            href={`/?status=${s}`}
-            active={status === s}
+            href={link({ status: s })}
+            active={query.status === s}
             label={STATUS_LABELS[s]}
             count={summary.counts[s]}
           />
         ))}
       </nav>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-            <tr>
-              <th scope="col" className="px-4 py-3">
-                Invoice
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Customer
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Issued
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Due
-              </th>
-              <th scope="col" className="px-4 py-3 text-right">
-                Total
-              </th>
-              <th scope="col" className="px-4 py-3 text-right">
-                Balance
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {shown.map((inv) => (
-              <tr key={inv.id} className="hover:bg-slate-50">
-                <td className="whitespace-nowrap px-4 py-3 font-medium">{inv.number}</td>
-                <td className="px-4 py-3">{inv.customerName}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(inv.issueDate)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(inv.dueDate)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatINR(inv.totals.total)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
-                  {inv.balanceDue > 0 ? formatINR(inv.balanceDue) : '—'}
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={inv.status} daysOverdue={inv.daysOverdue} />
-                </td>
-              </tr>
-            ))}
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                  No invoices here.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <InvoiceTable
+        invoices={invoices.data}
+        linked={!demo}
+        empty={
+          filtered ? (
+            'No invoices match these filters.'
+          ) : demo ? (
+            'No invoices here.'
+          ) : (
+            <>
+              No invoices yet.{' '}
+              <Link href="/invoices/new" className="font-medium text-indigo-700 hover:underline">
+                Create your first invoice
+              </Link>
+              .
+            </>
+          )
+        }
+      />
+      <Pagination
+        page={invoices.page}
+        totalPages={invoices.totalPages}
+        total={invoices.total}
+        href={(page) => `/${listQueryString({ ...query, page })}`}
+      />
 
       <p className="mt-4 text-xs text-slate-500">
         Amounts include GST. Status is worked out from the due date and payments received.

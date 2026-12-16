@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'InvoiceDesk · Invoices',
+  title: 'InvoiceDesk',
   description: 'Invoice tracking for small businesses: see what is paid, due and overdue.',
 };
 
