@@ -15,7 +15,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
         'Sign in with POST /api/auth/login and send the access token as `Authorization: Bearer <token>`; ' +
         'every request only sees the data of the signed-in user’s business.',
     )
-    .setVersion('0.2.0')
+    .setVersion('0.3.0')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

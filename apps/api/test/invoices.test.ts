@@ -6,9 +6,9 @@ const base = {
   customerName: 'Sharma Traders',
   issueDate: '2026-11-20',
   supplyType: 'intra_state',
-  state: 'issued',
+  state: 'sent',
   // ₹1,000 + 18% GST = ₹1,180
-  lines: [{ description: 'Shop board', quantity: 1, unitPrice: 100_000, gstRate: 18 }],
+  items: [{ description: 'Shop board', quantity: 1, unitPrice: 100_000, gstRate: 18 }],
   payments: [],
 } satisfies Omit<Invoice, 'id' | 'number' | 'dueDate'>;
 
@@ -44,16 +44,21 @@ describe('Invoices API', () => {
   });
 
   it('lists invoices with status, totals and balance', async () => {
-    const res = await get('/api/invoices?today=2026-12-10').expect(200);
+    const res = await get('/api/invoices?today=2026-12-10&sort=number&order=asc').expect(200);
+    expect(res.body).toMatchObject({ page: 1, pageSize: 20, total: 4, totalPages: 1 });
     expect(
-      res.body.map((i: { number: string; status: string; balanceDue: number }) => [i.number, i.status, i.balanceDue]),
+      res.body.data.map((i: { number: string; status: string; balanceDue: number }) => [
+        i.number,
+        i.status,
+        i.balanceDue,
+      ]),
     ).toEqual([
       ['PNS-001', 'overdue', 118_000],
       ['PNS-002', 'partially_paid', 100_000],
       ['PNS-003', 'paid', 0],
       ['PNS-004', 'draft', 0],
     ]);
-    expect(res.body[0]).toMatchObject({
+    expect(res.body.data[0]).toMatchObject({
       daysOverdue: 9,
       totals: { taxable: 100_000, cgst: 9_000, sgst: 9_000, total: 118_000 },
     });
@@ -61,7 +66,7 @@ describe('Invoices API', () => {
 
   it('filters by status', async () => {
     const res = await get('/api/invoices?status=overdue&today=2026-12-10').expect(200);
-    expect(res.body.map((i: { number: string }) => i.number)).toEqual(['PNS-001']);
+    expect(res.body.data.map((i: { number: string }) => i.number)).toEqual(['PNS-001']);
   });
 
   it('returns dashboard totals', async () => {
@@ -81,7 +86,7 @@ describe('Invoices API', () => {
 
   it('only shows the signed-in business its own invoices', async () => {
     const res = await get('/api/invoices?today=2026-12-10', otherAuth).expect(200);
-    expect(res.body.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
+    expect(res.body.data.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
     const summary = await get('/api/invoices/summary?today=2026-12-10', otherAuth).expect(200);
     expect(summary.body.counts.overdue).toBe(1);
     expect(summary.body.outstanding).toBe(118_000);
@@ -90,6 +95,6 @@ describe('Invoices API', () => {
   it('ignores any business id the caller tries to pass', async () => {
     const mine = [...t.invoices.keys()][0]!;
     const res = await get(`/api/invoices?today=2026-12-10&businessId=${mine}`, otherAuth).expect(200);
-    expect(res.body.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
+    expect(res.body.data.map((i: { number: string }) => i.number)).toEqual(['OTH-001']);
   });
 });
