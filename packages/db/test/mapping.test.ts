@@ -12,19 +12,27 @@ function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
     issueDate: fromISODate('2026-12-01'),
     dueDate: fromISODate('2026-12-15'),
     supplyType: 'intra_state',
-    state: 'issued',
+    state: 'sent',
     notes: null,
     createdAt: new Date('2026-12-01T05:00:00Z'),
     updatedAt: new Date('2026-12-01T05:00:00Z'),
     customer: { name: 'Gupta Hardware' },
     items: [
-      { position: 2, description: 'Installation', quantity: new Prisma.Decimal('1'), unitPrice: 50_000, gstRate: 18 },
+      {
+        position: 2,
+        description: 'Installation',
+        quantity: new Prisma.Decimal('1'),
+        unitPrice: 50_000,
+        gstRate: 18,
+        discount: 0,
+      },
       {
         position: 1,
         description: 'Steel rod (kg)',
         quantity: new Prisma.Decimal('12.5'),
         unitPrice: 8_000,
         gstRate: 18,
+        discount: 5_000,
       },
     ],
     payments: [{ date: fromISODate('2026-12-05'), amount: 50_000 }],
@@ -43,24 +51,27 @@ describe('toCoreInvoice', () => {
     const inv = toCoreInvoice(row());
     expect(inv).toMatchObject({
       number: 'INV-2026-001',
+      customerId: 'cus_1',
       customerName: 'Gupta Hardware',
       issueDate: '2026-12-01',
       dueDate: '2026-12-15',
       payments: [{ date: '2026-12-05', amount: 50_000 }],
     });
-    // Lines come back in printed order, with decimal quantities as numbers.
-    expect(inv.lines.map((l) => [l.description, l.quantity])).toEqual([
-      ['Steel rod (kg)', 12.5],
-      ['Installation', 1],
+    // Items come back in printed order, with decimal quantities as numbers and their discounts.
+    expect(inv.items.map((i) => [i.description, i.quantity, i.discount])).toEqual([
+      ['Steel rod (kg)', 12.5, 5_000],
+      ['Installation', 1, 0],
     ]);
-    // 12.5 x ₹80 + ₹500 = ₹1,500 taxable, + 18% = ₹1,770
-    expect(invoiceTotals(inv.lines, inv.supplyType).total).toBe(177_000);
+    // 12.5 x ₹80 − ₹50 + ₹500 = ₹1,450 taxable, + 18% = ₹1,711
+    expect(invoiceTotals(inv.items, inv.supplyType).total).toBe(171_100);
     expect(invoiceStatus(inv, '2026-12-10')).toBe('partially_paid');
   });
 
   it('refuses a GST rate that is not a slab', () => {
     const bad = row({
-      items: [{ position: 1, description: 'x', quantity: new Prisma.Decimal(1), unitPrice: 100, gstRate: 15 }],
+      items: [
+        { position: 1, description: 'x', quantity: new Prisma.Decimal(1), unitPrice: 100, gstRate: 15, discount: 0 },
+      ],
     });
     expect(() => toCoreInvoice(bad)).toThrow(/15%/);
   });

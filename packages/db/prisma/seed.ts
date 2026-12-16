@@ -7,7 +7,7 @@
  * Set DEMO_PASSWORD to give the demo owner (owner@printnsign.example) a password so you can sign in.
  * Without it the user is created with no password and cannot sign in. No password is stored in the repo.
  */
-import { passwordSchema, todayIn } from '@invoicedesk/shared';
+import { formatInvoiceNumber, passwordSchema, todayIn } from '@invoicedesk/shared';
 import { hash } from 'bcryptjs';
 import { createPrismaClient, fromISODate, type InvoiceState, type PaymentMethod } from '../src';
 
@@ -20,7 +20,7 @@ function day(offset: number): Date {
   return d;
 }
 
-type Line = [description: string, quantity: string, unitPriceRupees: number, gstRate: number];
+type Item = [description: string, quantity: string, unitPriceRupees: number, gstRate: number, discountRupees?: number];
 type Pay = [daysFromToday: number, rupees: number, method: PaymentMethod];
 
 async function main(): Promise<void> {
@@ -28,7 +28,12 @@ async function main(): Promise<void> {
   await prisma.business.deleteMany({ where: { name: 'Print N Sign Studio (demo)' } });
 
   const business = await prisma.business.create({
-    data: { name: 'Print N Sign Studio (demo)', gstin: '06AAAAA0000A1Z5', stateCode: '06' },
+    data: {
+      name: 'Print N Sign Studio (demo)',
+      gstin: '06AAAAA0000A1Z5',
+      stateCode: '06',
+      invoicePrefix: 'PNS',
+    },
   });
 
   // The demo owner. The password comes from DEMO_PASSWORD, so none is written into the repository.
@@ -47,7 +52,12 @@ async function main(): Promise<void> {
 
   const customers = await Promise.all(
     [
-      { name: 'Sharma Traders', stateCode: '06', email: 'accounts@sharma-traders.example' },
+      {
+        name: 'Sharma Traders',
+        stateCode: '06',
+        email: 'accounts@sharma-traders.example',
+        address: 'Shop 12, Sadar Bazaar, Gurugram, Haryana',
+      },
       { name: 'Gupta Hardware', stateCode: '06', phone: '+91 90000 00001' },
       { name: 'Delhi Bakers Co.', stateCode: '07', email: 'billing@delhibakers.example' },
       { name: 'Mehta Clinic', stateCode: '06', phone: '+91 90000 00002' },
@@ -61,81 +71,81 @@ async function main(): Promise<void> {
   ];
 
   const invoices: {
-    number: string;
+    sequence: number;
     customer: (typeof customers)[number];
     issued: number;
     termsDays: number;
     state: InvoiceState;
-    lines: Line[];
+    items: Item[];
     payments: Pay[];
   }[] = [
     {
-      number: 'PNS-001',
+      sequence: 1,
       customer: sharma,
       issued: -60,
       termsDays: 15,
-      state: 'issued',
-      lines: [['Shop board, flex', '1', 12_000, 18]],
+      state: 'sent',
+      items: [['Shop board, flex', '1', 12_000, 18]],
       payments: [[-50, 14_160, 'upi']],
     },
     {
-      number: 'PNS-002',
+      sequence: 2,
       customer: gupta,
       issued: -40,
       termsDays: 15,
-      state: 'issued',
-      lines: [
+      state: 'sent',
+      items: [
         ['Visiting cards (box of 100)', '10', 350, 18],
         ['Letterheads (ream)', '2', 1_800, 12],
       ],
       payments: [],
     },
     {
-      number: 'PNS-003',
+      sequence: 3,
       customer: delhiBakers,
       issued: -30,
       termsDays: 30,
-      state: 'issued',
-      lines: [
+      state: 'sent',
+      items: [
         ['Menu boards', '4', 2_500, 18],
         ['Window vinyl (sq ft)', '42.5', 90, 18],
       ],
       payments: [[-20, 5_000, 'bank_transfer']],
     },
     {
-      number: 'PNS-004',
+      sequence: 4,
       customer: mehta,
       issued: -10,
       termsDays: 15,
-      state: 'issued',
-      lines: [['Glow sign board', '1', 18_500, 18]],
+      state: 'sent',
+      items: [['Glow sign board', '1', 18_500, 18]],
       payments: [],
     },
     {
-      number: 'PNS-005',
+      sequence: 5,
       customer: sharma,
       issued: -5,
       termsDays: 30,
-      state: 'issued',
-      lines: [['Pamphlets (1000)', '5', 1_400, 5]],
+      state: 'sent',
+      items: [['Pamphlets (1000)', '5', 1_400, 5, 500]],
       payments: [],
     },
     {
-      number: 'PNS-006',
+      sequence: 6,
       customer: gupta,
       issued: -2,
       termsDays: 15,
-      state: 'issued',
-      lines: [['Banner, 10x4 ft', '2', 1_600, 18]],
+      state: 'sent',
+      items: [['Banner, 10x4 ft', '2', 1_600, 18]],
       payments: [[-1, 2_000, 'cash']],
     },
     {
-      number: 'PNS-007',
+      sequence: 7,
       customer: delhiBakers,
       issued: 0,
       termsDays: 30,
       state: 'draft',
-      lines: [['Festive standee', '3', 2_200, 18]],
+      items: [['Festive standee', '3', 2_200, 18]],
       payments: [],
     },
   ];
@@ -145,18 +155,19 @@ async function main(): Promise<void> {
       data: {
         businessId: business.id,
         customerId: inv.customer.id,
-        number: inv.number,
+        number: formatInvoiceNumber('PNS', inv.sequence),
         issueDate: day(inv.issued),
         dueDate: day(inv.issued + inv.termsDays),
         supplyType: inv.customer.stateCode === business.stateCode ? 'intra_state' : 'inter_state',
         state: inv.state,
         items: {
-          create: inv.lines.map(([description, quantity, unitPriceRupees, gstRate], i) => ({
+          create: inv.items.map(([description, quantity, unitPriceRupees, gstRate, discountRupees = 0], i) => ({
             position: i + 1,
             description,
             quantity,
             unitPrice: unitPriceRupees * 100,
             gstRate,
+            discount: discountRupees * 100,
           })),
         },
         payments: {
@@ -165,6 +176,12 @@ async function main(): Promise<void> {
       },
     });
   }
+
+  // The next invoice created in the app continues the demo's numbering.
+  await prisma.business.update({
+    where: { id: business.id },
+    data: { nextInvoiceNumber: Math.max(...invoices.map((i) => i.sequence)) + 1 },
+  });
 
   console.log(`Seeded "${business.name}" with 1 user, ${customers.length} customers and ${invoices.length} invoices.`);
   console.log(

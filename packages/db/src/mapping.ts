@@ -4,7 +4,7 @@ import type { Customer, Invoice, InvoiceItem, Payment, Prisma } from './generate
 /** An invoice row loaded with everything @invoicedesk/shared needs. */
 export type InvoiceWithDetails = Invoice & {
   customer: Pick<Customer, 'name'>;
-  items: Pick<InvoiceItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate'>[];
+  items: Pick<InvoiceItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate' | 'discount'>[];
   payments: Pick<Payment, 'date' | 'amount'>[];
 };
 
@@ -36,18 +36,20 @@ export function toCoreInvoice(row: InvoiceWithDetails): CoreInvoice {
   return {
     id: row.id,
     number: row.number,
+    customerId: row.customerId,
     customerName: row.customer.name,
     issueDate: toISODate(row.issueDate),
     dueDate: toISODate(row.dueDate),
     supplyType: row.supplyType,
     state: row.state,
-    lines: [...row.items]
+    items: [...row.items]
       .sort((a, b) => a.position - b.position)
-      .map((l) => ({
-        description: l.description,
-        quantity: l.quantity.toNumber(),
-        unitPrice: l.unitPrice,
-        gstRate: toGstRate(l.gstRate),
+      .map((item) => ({
+        description: item.description,
+        quantity: item.quantity.toNumber(),
+        unitPrice: item.unitPrice,
+        gstRate: toGstRate(item.gstRate),
+        discount: item.discount,
       })),
     payments: row.payments.map((p) => ({ date: toISODate(p.date), amount: p.amount })),
   };
