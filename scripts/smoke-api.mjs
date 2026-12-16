@@ -3,7 +3,8 @@
 //   API_URL=http://localhost:4000 DEMO_PASSWORD=... node scripts/smoke-api.mjs
 //
 // Checks: docs are public, invoices need a token, the demo owner can sign in and sees exactly the seeded
-// invoices, a newly registered business sees none of them, refresh tokens rotate and reuse is refused.
+// invoices, a newly registered business sees none of them, refresh tokens rotate and reuse is refused,
+// and customers and invoices can be created, numbered, edited, sent, cancelled and deleted in PostgreSQL.
 const base = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
 const demoPassword = process.env.DEMO_PASSWORD;
 if (!demoPassword) throw new Error('Set DEMO_PASSWORD to the password the demo data was seeded with.');
@@ -79,7 +80,7 @@ expect(
 );
 const otherToken = other.body?.tokens?.accessToken;
 const otherInvoices = await call('GET', '/api/invoices', { token: otherToken });
-expect('the new business sees none of the demo invoices', otherInvoices.body?.length, 0);
+expect('the new business sees none of the demo invoices', otherInvoices.body?.total, 0);
 expect(
   'the new business profile',
   (await call('GET', '/api/business', { token: otherToken })).body?.name,
@@ -131,4 +132,95 @@ expect(
     })
   ).status,
   401,
+);
+
+// Customers and invoices against the real database (the demo business numbers its invoices PNS-0001...).
+const customer = await call('POST', '/api/customers', {
+  token: demoToken,
+  body: { name: 'Smoke Customer (demo)', stateCode: '07', email: 'smoke@example.com' },
+});
+expect('a customer is created', customer.status, 201);
+const customerId = customer.body?.id;
+const items = [
+  { description: 'Smoke banner', quantity: 2.5, unitPrice: 40_000, gstRate: 18, discount: 5_000 },
+  { description: 'Smoke design', quantity: 1, unitPrice: 30_000, gstRate: 12 },
+];
+const created = await call('POST', '/api/invoices', {
+  token: demoToken,
+  body: { customerId, issueDate: '2026-12-16', dueDate: '2026-12-31', items },
+});
+expect('an invoice is created with the next demo number', [created.status, created.body?.number], [201, 'PNS-0008']);
+// 2.5 × ₹400 − ₹50 = ₹950 at 18% IGST + ₹300 at 12% IGST: taxable ₹1,250, IGST ₹207, total ₹1,457
+expect('an inter-state invoice charges IGST on discounted items', created.body?.totals, {
+  subtotal: 130_000,
+  discount: 5_000,
+  taxable: 125_000,
+  cgst: 0,
+  sgst: 0,
+  igst: 20_700,
+  total: 145_700,
+});
+const invoiceId = created.body?.id;
+const edited = await call('PATCH', `/api/invoices/${invoiceId}`, {
+  token: demoToken,
+  body: { notes: 'Smoke note', items: [items[1]] },
+});
+expect('a draft is edited and its items replaced', [edited.status, edited.body?.items?.length], [200, 1]);
+const sent = await call('POST', `/api/invoices/${invoiceId}/send`, { token: demoToken });
+expect('a draft is sent', [sent.status, sent.body?.state], [200, 'sent']);
+expect(
+  'a sent invoice cannot be edited',
+  (await call('PATCH', `/api/invoices/${invoiceId}`, { token: demoToken, body: { notes: 'x' } })).status,
+  409,
+);
+expect(
+  'a customer with invoices cannot be deleted',
+  (await call('DELETE', `/api/customers/${customerId}`, { token: demoToken })).status,
+  409,
+);
+const search = await call('GET', '/api/invoices?search=smoke%20customer', { token: demoToken });
+expect(
+  'search finds the invoice by customer name',
+  search.body?.data?.map((i) => i.number),
+  ['PNS-0008'],
+);
+const paged = await call('GET', '/api/invoices?pageSize=3&page=3&sort=number&order=asc', { token: demoToken });
+expect('the invoice list is paged', [paged.body?.total, paged.body?.totalPages, paged.body?.data?.length], [8, 3, 2]);
+expect(
+  'another business cannot read the invoice',
+  (await call('GET', `/api/invoices/${invoiceId}`, { token: otherToken })).status,
+  404,
+);
+const cancelled = await call('POST', `/api/invoices/${invoiceId}/cancel`, { token: demoToken });
+expect('a sent invoice is cancelled', [cancelled.status, cancelled.body?.status], [200, 'cancelled']);
+
+const burst = await Promise.all(
+  Array.from({ length: 5 }, () =>
+    call('POST', '/api/invoices', {
+      token: demoToken,
+      body: { customerId, issueDate: '2026-12-16', dueDate: '2026-12-31', items: [items[1]] },
+    }),
+  ),
+);
+expect(
+  'invoices created at the same moment get distinct, consecutive numbers',
+  burst.map((r) => r.body?.number).sort(),
+  ['PNS-0009', 'PNS-0010', 'PNS-0011', 'PNS-0012', 'PNS-0013'],
+);
+const deletions = await Promise.all(
+  burst.map((r) => call('DELETE', `/api/invoices/${r.body?.id}`, { token: demoToken })),
+);
+expect(
+  'drafts are deleted',
+  deletions.map((r) => r.status),
+  [204, 204, 204, 204, 204],
+);
+const spare = await call('POST', '/api/customers', {
+  token: demoToken,
+  body: { name: 'Spare (demo)', stateCode: '06' },
+});
+expect(
+  'a customer without invoices is deleted',
+  (await call('DELETE', `/api/customers/${spare.body?.id}`, { token: demoToken })).status,
+  204,
 );
