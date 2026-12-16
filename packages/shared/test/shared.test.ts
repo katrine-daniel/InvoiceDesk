@@ -24,9 +24,9 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
     issueDate: '2026-12-01',
     dueDate: '2026-12-15',
     supplyType: 'intra_state',
-    state: 'issued',
+    state: 'sent',
     // ₹1,000 at 18% GST = ₹1,180
-    lines: [{ description: 'Signage', quantity: 1, unitPrice: 100_000, gstRate: 18 }],
+    items: [{ description: 'Signage', quantity: 1, unitPrice: 100_000, gstRate: 18 }],
     payments: [],
     ...overrides,
   };
@@ -69,6 +69,8 @@ describe('money', () => {
 describe('GST', () => {
   it('splits intra-state tax into CGST and SGST', () => {
     expect(lineTax({ description: 'x', quantity: 2, unitPrice: 50_000, gstRate: 18 }, 'intra_state')).toEqual({
+      subtotal: 100_000,
+      discount: 0,
       taxable: 100_000,
       cgst: 9_000,
       sgst: 9_000,
@@ -96,7 +98,15 @@ describe('GST', () => {
       ],
       'intra_state',
     );
-    expect(totals).toEqual({ taxable: 110_000, cgst: 5_400, sgst: 5_400, igst: 0, total: 120_800 });
+    expect(totals).toEqual({
+      subtotal: 110_000,
+      discount: 0,
+      taxable: 110_000,
+      cgst: 5_400,
+      sgst: 5_400,
+      igst: 0,
+      total: 120_800,
+    });
   });
 
   it('rejects lines that cannot be right', () => {

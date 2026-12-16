@@ -7,12 +7,12 @@ export function amountPaid(invoice: Pick<Invoice, 'payments'>): Paise {
 }
 
 /** What is still owed on the invoice; never below zero, even if the customer overpaid. */
-export function balanceDue(invoice: Pick<Invoice, 'lines' | 'payments' | 'supplyType'>): Paise {
-  return Math.max(0, invoiceTotals(invoice.lines, invoice.supplyType).total - amountPaid(invoice));
+export function balanceDue(invoice: Pick<Invoice, 'items' | 'payments' | 'supplyType'>): Paise {
+  return Math.max(0, invoiceTotals(invoice.items, invoice.supplyType).total - amountPaid(invoice));
 }
 
 /**
- * Payment status on a given day. Drafts and cancelled invoices keep their state; an issued invoice
+ * Payment status on a given day. Drafts and cancelled invoices keep their state; a sent invoice
  * is paid once fully settled, overdue once its due date has passed with money still owed, and
  * otherwise partially paid or simply due.
  */
