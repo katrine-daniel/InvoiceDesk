@@ -120,3 +120,48 @@ Also checked by hand in the browser against the API on PGlite: sign in, create a
 - The web app does not hide write buttons from viewers yet; the API refuses with 403 and the page shows the message.
 - Rate limiting and account lockout are still open (day 9).
 - Expired refresh tokens still need a clean-up job (day 5).
+
+## Day 4 — PDF bill upload and extraction ✅
+
+**Date:** 2026-12-17
+
+Built on the `day-3-invoices` branch: day 3 is finished and pushed, but its pull request could not be opened in this run (the browser was not signed in to GitHub), so this branch is stacked on it.
+
+### Built
+
+- **Shared rules** (`packages/shared/src/bills.ts`):
+  - `extractBillFields(text, { ownGstin })` picks the bill number, vendor name, vendor GSTIN, bill date, taxable value, CGST, SGST/UTGST, IGST and total out of a PDF's text. It understands lakh grouping (`1,18,000.00`), `Rs.`/`₹`/`INR`, rates written next to amounts (`CGST @ 9% 900.00`), day-first dates (`05/12/2026`, `5-12-26`, `05.12.2026`, `5 Dec 2026`) and ISO dates. It never takes the due date, skips the business's own GSTIN, and does not read "Sub total" or "Total GST" as the bill total.
+  - The result lists the required fields that were not found (`missing`) and plain-language `warnings` (vendor guessed from the first line, several GSTINs, amounts that do not add up, both IGST and CGST/SGST, scanned PDF without text). Nothing is corrected silently.
+  - `saveBillSchema` (amounts in paise): vendor, optional GSTIN, bill number, date, taxable value, GST and total; IGST or CGST + SGST but not both; CGST equals SGST; total equals taxable value plus GST within ₹1 of rounding. `listBillsQuerySchema`, `looksLikePdf()` (magic bytes), `safePdfFileName()`, upload limits.
+- **API** (`apps/api/src/bills`):
+  - `POST /api/bills/upload` (owner, accountant): multipart field `file`, held in memory only, cut off at 5 MB (413). The bytes must start with `%PDF-` and the type must be a PDF type (415). The same file twice gives 409 with the existing `billId` (SHA-256, backed by a unique index). The text is read with pdf.js through `unpdf` (no native code; font `eval`, font loading and system fonts off; 20 pages and 15 seconds at most). Damaged, password-protected, too long or too slow files give 422 with a `reason`. A PDF without text is stored with every field missing.
+  - `GET /api/bills` (status, search, pages), `GET /api/bills/:id` (with the extraction result), `GET /api/bills/:id/document` (the PDF, `application/pdf`, `nosniff`, `no-store`), `PUT /api/bills/:id` (save the checked details; a vendor's bill number can be saved only once, 409), `DELETE /api/bills/:id`.
+  - Viewers read only; every query is scoped to the signed-in business (another business's bill answers 404).
+  - Swagger: multipart upload with a binary `file`, every response code, request body from the shared schema; version 0.4.0.
+- **Web app**: "Bills" in the navigation; `/bills` with status tabs, search, pages and empty states; `/bills/upload` (checks type and size before sending; links to the existing bill on a duplicate); `/bills/:id` review page with the extracted details next to the PDF, fields not found highlighted, warnings listed, save and delete. `/bills/:id/document` streams the PDF from the API with the session cookie. Server actions accept up to 6 MB. Form rules live in `lib/bills.ts`.
+- **Scripts**: `scripts/sample-bill.mjs` writes a fictional bill PDF; the CI smoke script uploads, reads, saves, downloads and deletes a bill and checks duplicates, non-PDFs and isolation against PostgreSQL.
+- Node.js 22.12 or later is now required (the CommonJS API loads the ES-module `unpdf` with `require`). CI already uses Node 22.
+
+### Database
+
+- `20261217000000_purchase_bills`: `BillStatus` enum (`needs_review`, `saved`), `PurchaseBill` (nullable extracted fields, file name, size, page count, SHA-256, extraction result as JSON, uploader; unique business + SHA-256; indexes on business + status and business + bill date) and `BillDocument` (the PDF bytes, one per bill, deleted with it).
+- Checked on a local PostgreSQL-compatible server (PGlite): the migration applies on top of day 3, `prisma migrate diff` reports no drift, the seed runs, and against the built API the smoke script's bill checks all pass. (Its two concurrent-numbering checks fail on PGlite, which serves every connection from one session; that is known from day 3 and they run on real PostgreSQL in CI.)
+
+### Tests
+
+172 tests (139 before today): shared 61 (+15: extraction of intra- and inter-state bills, scanned PDFs, missing fields, due dates and own GSTIN, warnings, totals that are not the bill total, amounts and dates, PDF bytes, file names, save rules, list queries), db 3, API 70 (+12: real PDFs generated in the test and read by pdf.js; missing, empty, oversized, spoofed and non-PDF files; damaged, too-long, password-protected and slow PDFs; duplicates; review and save; duplicate bill numbers; roles; isolation; delete; Swagger), web 38 (+6: file checks, form parsing, filling the form from a bill, multipart requests).
+
+### Decisions
+
+- Extraction is rule-based on the PDF text, not machine learning: predictable, fast, free and easy to test. The user always reviews before saving.
+- PDFs are stored in PostgreSQL rather than on disk or in object storage, so there is nothing else to configure or back up. Bills are small and limited to 5 MB; moving to object storage later only touches `BillDocument`.
+- The extraction result is kept as uploaded, so it is possible to see later what was read and what a person changed.
+
+### Open issues
+
+- The browser check of the new pages was not done in this run: starting the web dev server needed an approval nobody could give while the run was unattended. The API was checked end to end; the pages are covered by unit tests of their form logic and by the build.
+- pdf.js runs on the API's main thread; the 15-second limit stops waiting but not the work. Moving reading to a worker thread belongs with the day 9 hardening, together with upload rate limits.
+- Password-protected PDFs are tested through the error mapping (a reader that throws pdf.js's `PasswordException`), not with an encrypted file.
+- Image OCR (scans and photos) is a future enhancement.
+- Two users saving the same vendor bill number at the same moment could both succeed (the check is not backed by a unique index, because bills that need review may have no number yet).
+- Saved bills are not used anywhere else yet; the purchase side of the GST report comes on day 6.

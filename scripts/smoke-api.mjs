@@ -4,7 +4,10 @@
 //
 // Checks: docs are public, invoices need a token, the demo owner can sign in and sees exactly the seeded
 // invoices, a newly registered business sees none of them, refresh tokens rotate and reuse is refused,
-// and customers and invoices can be created, numbered, edited, sent, cancelled and deleted in PostgreSQL.
+// customers and invoices can be created, numbered, edited, sent, cancelled and deleted in PostgreSQL, and a
+// PDF bill can be uploaded, read, stored, reviewed, saved, downloaded and deleted.
+import { makePdf, sampleBillLines } from './sample-bill.mjs';
+
 const base = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
 const demoPassword = process.env.DEMO_PASSWORD;
 if (!demoPassword) throw new Error('Set DEMO_PASSWORD to the password the demo data was seeded with.');
@@ -224,3 +227,62 @@ expect(
   (await call('DELETE', `/api/customers/${spare.body?.id}`, { token: demoToken })).status,
   204,
 );
+
+// Purchase bills: upload a PDF, check what was read, save it, fetch the PDF back, refuse duplicates.
+async function uploadBill(token, bytes, type = 'application/pdf') {
+  const form = new FormData();
+  form.set('file', new Blob([bytes], { type }), 'smoke-bill.pdf');
+  const res = await fetch(`${base}/api/bills/upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  return { status: res.status, body: await res.json() };
+}
+const pdf = makePdf([...sampleBillLines, `Smoke run ${Date.now()}`]);
+const bill = await uploadBill(demoToken, pdf);
+expect(
+  'a PDF bill is uploaded and read',
+  [
+    bill.status,
+    bill.body?.status,
+    bill.body?.billNumber,
+    bill.body?.billDate,
+    bill.body?.total,
+    bill.body?.extraction?.missing,
+  ],
+  [201, 'needs_review', 'SPM/26-27/0142', '2026-12-05', 1_180_000, []],
+);
+expect('the same PDF is refused the second time', (await uploadBill(demoToken, pdf)).status, 409);
+expect('a file that is not a PDF is refused', (await uploadBill(demoToken, Buffer.from('not a pdf'))).status, 415);
+const savedBill = await call('PUT', `/api/bills/${bill.body?.id}`, {
+  token: demoToken,
+  body: {
+    vendorName: bill.body?.vendorName,
+    vendorGstin: bill.body?.vendorGstin,
+    billNumber: bill.body?.billNumber,
+    billDate: bill.body?.billDate,
+    taxable: bill.body?.taxable,
+    cgst: bill.body?.cgst,
+    sgst: bill.body?.sgst,
+    total: bill.body?.total,
+  },
+});
+expect('the checked bill is saved', [savedBill.status, savedBill.body?.status], [200, 'saved']);
+const download = await fetch(`${base}/api/bills/${bill.body?.id}/document`, {
+  headers: { Authorization: `Bearer ${demoToken}` },
+});
+const downloaded = Buffer.from(await download.arrayBuffer());
+expect(
+  'the stored PDF comes back unchanged',
+  [download.status, download.headers.get('content-type'), Buffer.compare(downloaded, pdf)],
+  [200, 'application/pdf', 0],
+);
+expect(
+  'another business cannot read the bill',
+  (await call('GET', `/api/bills/${bill.body?.id}/document`, { token: otherToken })).status,
+  404,
+);
+const savedList = await call('GET', '/api/bills?status=saved', { token: demoToken });
+expect('saved bills are listed', savedList.body?.data?.[0]?.id, bill.body?.id);
+expect('a bill is deleted', (await call('DELETE', `/api/bills/${bill.body?.id}`, { token: demoToken })).status, 204);
