@@ -2,10 +2,13 @@ import 'reflect-metadata';
 import {
   formatInvoiceNumber,
   paginate,
+  type BillDetail,
+  type BillRecord,
   type BusinessProfile,
   type CustomerRecord,
   type Invoice,
   type InvoiceState,
+  type SaveBillInput,
 } from '@invoicedesk/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -23,6 +26,14 @@ import {
   type StoredUser,
 } from '../src/auth/account-store';
 import { CLOCK } from '../src/auth/auth.service';
+import {
+  BILL_STORE,
+  DuplicateBillFileError,
+  type BillIdentity,
+  type BillListOptions,
+  type BillStore,
+  type NewBill,
+} from '../src/bills/bill-store';
 import { AUTH_CONFIG, type AuthConfig } from '../src/config';
 import {
   CUSTOMER_STORE,
@@ -38,6 +49,7 @@ import {
   type InvoiceStore,
   type StoredInvoice,
 } from '../src/invoices/invoice-store';
+import { PDF_TEXT_READER, UnpdfTextReader, type PdfTextReader } from '../src/bills/pdf-text';
 import { PRISMA } from '../src/prisma/prisma.module';
 import { setupSwagger } from '../src/swagger';
 
@@ -251,11 +263,89 @@ export class InMemoryInvoiceStore implements InvoiceStore {
   }
 }
 
+/** The same contract as PrismaBillStore, kept in memory. */
+export class InMemoryBillStore implements BillStore {
+  bills = new Map<string, { businessId: string; bill: BillDetail; sha256: string; content: Uint8Array }>();
+  private seq = 0;
+
+  private find(businessId: string, id: string) {
+    const entry = this.bills.get(id);
+    return entry && entry.businessId === businessId ? entry : null;
+  }
+  async list(businessId: string, { status, search, page, pageSize }: BillListOptions) {
+    const q = search?.toLowerCase();
+    const rows: BillRecord[] = [...this.bills.values()]
+      .filter((e) => e.businessId === businessId && (!status || e.bill.status === status))
+      .map((e) => e.bill)
+      .filter(
+        (b) => !q || [b.vendorName, b.vendorGstin, b.billNumber, b.fileName].some((v) => v?.toLowerCase().includes(q)),
+      )
+      .reverse()
+      .map(({ extraction: _extraction, ...record }) => record);
+    return paginate(rows, page, pageSize);
+  }
+  async get(businessId: string, id: string) {
+    const entry = this.find(businessId, id);
+    return entry ? structuredClone(entry.bill) : null;
+  }
+  async findByFileHash(businessId: string, sha256: string) {
+    return [...this.bills.values()].find((e) => e.businessId === businessId && e.sha256 === sha256)?.bill.id ?? null;
+  }
+  async create(businessId: string, input: NewBill) {
+    const existing = await this.findByFileHash(businessId, input.fileSha256);
+    if (existing) throw new DuplicateBillFileError(existing);
+    const bill: BillDetail = {
+      id: `bill_${++this.seq}`,
+      status: 'needs_review',
+      ...input.extraction.fields,
+      notes: null,
+      fileName: input.fileName,
+      fileSize: input.fileSize,
+      pageCount: input.pageCount,
+      uploadedAt: new Date('2026-12-17T06:00:00Z').toISOString(),
+      extraction: structuredClone(input.extraction),
+    };
+    this.bills.set(bill.id, { businessId, bill, sha256: input.fileSha256, content: new Uint8Array(input.content) });
+    return structuredClone(bill);
+  }
+  async findSavedDuplicate(businessId: string, identity: BillIdentity, exceptId: string) {
+    const match = [...this.bills.values()].find(
+      ({ businessId: b, bill }) =>
+        b === businessId &&
+        bill.status === 'saved' &&
+        bill.id !== exceptId &&
+        bill.billNumber === identity.billNumber &&
+        (identity.vendorGstin
+          ? bill.vendorGstin === identity.vendorGstin
+          : bill.vendorName?.toLowerCase() === identity.vendorName.toLowerCase()),
+    );
+    return match?.bill.id ?? null;
+  }
+  async save(businessId: string, id: string, data: SaveBillInput) {
+    const entry = this.find(businessId, id);
+    if (!entry) return null;
+    Object.assign(entry.bill, data, {
+      vendorGstin: data.vendorGstin ?? null,
+      notes: data.notes ?? null,
+      status: 'saved',
+    });
+    return structuredClone(entry.bill);
+  }
+  async document(businessId: string, id: string) {
+    const entry = this.find(businessId, id);
+    return entry ? { fileName: entry.bill.fileName, content: entry.content } : null;
+  }
+  async delete(businessId: string, id: string) {
+    return this.find(businessId, id) ? this.bills.delete(id) : false;
+  }
+}
+
 export interface TestApp {
   app: INestApplication;
   store: InMemoryAccountStore;
   customers: InMemoryCustomerStore;
   invoiceStore: InMemoryInvoiceStore;
+  bills: InMemoryBillStore;
   /** Invoices per business id; the fake store only returns the asked-for business's invoices. */
   invoices: Map<string, Invoice[]>;
   clock: { now: Date };
@@ -263,10 +353,11 @@ export interface TestApp {
 }
 
 /** The real AppModule (guards, pipes, modules) with the database swapped for in-memory fakes. */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {}): Promise<TestApp> {
   const store = new InMemoryAccountStore();
   const customers = new InMemoryCustomerStore();
   const invoiceStore = new InMemoryInvoiceStore(customers, store);
+  const bills = new InMemoryBillStore();
   const clock = { now: new Date('2026-12-15T06:00:00Z') };
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -280,10 +371,14 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(customers)
     .overrideProvider(INVOICE_STORE)
     .useValue(invoiceStore)
+    .overrideProvider(BILL_STORE)
+    .useValue(bills)
+    .overrideProvider(PDF_TEXT_READER)
+    .useValue(overrides.pdfReader ?? new UnpdfTextReader())
     .overrideProvider(CLOCK)
     .useValue(() => clock.now)
     .compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication({ logger: process.env.TEST_LOG ? ['error'] : false });
   app.setGlobalPrefix('api');
   setupSwagger(app);
   await app.init();
@@ -292,6 +387,7 @@ export async function createTestApp(): Promise<TestApp> {
     store,
     customers,
     invoiceStore,
+    bills,
     invoices: invoiceStore.invoices,
     clock,
     http: () => request(app.getHttpServer()),
