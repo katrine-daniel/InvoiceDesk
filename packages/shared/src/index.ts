@@ -7,3 +7,4 @@ export * from './summary';
 export * from './view';
 export * from './auth';
 export * from './invoicing';
+export * from './bills';
