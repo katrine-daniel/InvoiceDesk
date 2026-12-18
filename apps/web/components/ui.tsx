@@ -6,6 +6,8 @@ import { formatDate } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
 import { secondaryButton } from './styles';
 
+export type NavKey = 'invoices' | 'customers' | 'bills' | 'reminders';
+
 /** Page header with the navigation, the demo badge or the sign-out button. */
 export function AppHeader({
   title,
@@ -14,7 +16,7 @@ export function AppHeader({
   actions,
 }: {
   title: string;
-  active: 'invoices' | 'customers' | 'bills';
+  active: NavKey;
   demo: boolean;
   actions?: ReactNode;
 }) {
@@ -32,11 +34,12 @@ export function AppHeader({
   return (
     <header className="mb-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Main" className="flex items-center gap-2">
+        <nav aria-label="Main" className="flex flex-wrap items-center gap-2">
           <span className="mr-2 text-sm font-semibold tracking-wide text-indigo-600">INVOICEDESK</span>
           {nav('/', 'Invoices', 'invoices')}
           {nav('/customers', 'Customers', 'customers')}
           {nav('/bills', 'Bills', 'bills')}
+          {nav('/reminders', 'Reminders', 'reminders')}
         </nav>
         {demo ? (
           <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
@@ -58,9 +61,13 @@ export function AppHeader({
   );
 }
 
-export function Notice({ tone = 'amber', children }: { tone?: 'amber' | 'red'; children: ReactNode }) {
+export function Notice({ tone = 'amber', children }: { tone?: 'amber' | 'red' | 'green'; children: ReactNode }) {
   const style =
-    tone === 'red' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900';
+    tone === 'red'
+      ? 'border-red-200 bg-red-50 text-red-800'
+      : tone === 'green'
+        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+        : 'border-amber-200 bg-amber-50 text-amber-900';
   return (
     <p role={tone === 'red' ? 'alert' : undefined} className={`mb-6 rounded-md border px-4 py-3 text-sm ${style}`}>
       {children}
@@ -171,13 +178,7 @@ export function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 /** Shown on pages that change data when the web app runs on demo data only. */
-export function NeedsApi({
-  title,
-  active = 'invoices',
-}: {
-  title: string;
-  active?: 'invoices' | 'customers' | 'bills';
-}) {
+export function NeedsApi({ title, active = 'invoices' }: { title: string; active?: NavKey }) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <AppHeader title={title} active={active} demo />
