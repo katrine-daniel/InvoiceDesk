@@ -8,3 +8,5 @@ export * from './view';
 export * from './auth';
 export * from './invoicing';
 export * from './bills';
+export * from './payments';
+export * from './reminders';
