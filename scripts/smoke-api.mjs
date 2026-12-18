@@ -5,7 +5,8 @@
 // Checks: docs are public, invoices need a token, the demo owner can sign in and sees exactly the seeded
 // invoices, a newly registered business sees none of them, refresh tokens rotate and reuse is refused,
 // customers and invoices can be created, numbered, edited, sent, cancelled and deleted in PostgreSQL, and a
-// PDF bill can be uploaded, read, stored, reviewed, saved, downloaded and deleted.
+// PDF bill can be uploaded, read, stored, reviewed, saved, downloaded and deleted, payments update the
+// balance and status (and racing payments cannot overpay), and each reminder email is sent only once.
 import { makePdf, sampleBillLines } from './sample-bill.mjs';
 
 const base = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
@@ -286,3 +287,78 @@ expect(
 const savedList = await call('GET', '/api/bills?status=saved', { token: demoToken });
 expect('saved bills are listed', savedList.body?.data?.[0]?.id, bill.body?.id);
 expect('a bill is deleted', (await call('DELETE', `/api/bills/${bill.body?.id}`, { token: demoToken })).status, 204);
+
+// Payments: part and full payments change the status at once; overpayments and racing payments are refused.
+const todayIndia = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const shift = (days) => {
+  const d = new Date(`${todayIndia}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const toPay = await call('POST', '/api/invoices', {
+  token: demoToken,
+  // ₹300 at 12% IGST = ₹336, due in 20 days (not yet in the reminder window).
+  body: { customerId, issueDate: shift(-10), dueDate: shift(20), items: [items[1]] },
+});
+const payId = toPay.body?.id;
+await call('POST', `/api/invoices/${payId}/send`, { token: demoToken });
+const pay = (amount, token = demoToken) =>
+  call('POST', `/api/invoices/${payId}/payments`, {
+    token,
+    body: { date: todayIndia, amount, method: 'upi', reference: 'SMOKE-UTR' },
+  });
+const part = await pay(13_600);
+expect(
+  'a part payment is recorded',
+  [part.status, part.body?.status, part.body?.balanceDue],
+  [201, 'partially_paid', 20_000],
+);
+expect('more than the balance is refused', (await pay(20_001)).status, 400);
+expect('another business cannot pay the invoice', (await pay(100, otherToken)).status, 404);
+const race = await Promise.all([pay(20_000), pay(20_000)]);
+expect(
+  'two payments of the whole balance at the same moment: only one is recorded',
+  race.map((r) => r.status).sort(),
+  [201, 409],
+);
+const history = await call('GET', `/api/invoices/${payId}/payments`, { token: demoToken });
+expect(
+  'the history shows both payments with the running balance',
+  history.body?.payments?.map((p) => [p.amount, p.balanceAfter]),
+  [
+    [13_600, 20_000],
+    [20_000, 0],
+  ],
+);
+expect('the invoice is paid', (await call('GET', `/api/invoices/${payId}`, { token: demoToken })).body?.status, 'paid');
+const removed = await call('DELETE', `/api/invoices/${payId}/payments/${history.body?.payments?.[1]?.id}`, {
+  token: demoToken,
+});
+expect('removing a payment reopens the balance', [removed.status, removed.body?.status], [200, 'partially_paid']);
+
+// Reminders: of the seeded invoices, PNS-0003 is due today (customer has an email) and PNS-0002 is overdue
+// (customer has none). The emails go to the API log in CI.
+const preview = await call('GET', '/api/reminders/preview', { token: demoToken });
+expect(
+  'the preview lists the due and overdue invoices',
+  preview.body?.map((p) => [p.invoiceNumber, p.step.kind, p.skip]),
+  [
+    ['PNS-0002', 'overdue', 'no_email'],
+    ['PNS-0003', 'due_today', null],
+  ],
+);
+const run = await call('POST', '/api/reminders/run', { token: demoToken });
+expect('the run sends one reminder and skips one', [run.status, run.body?.sent, run.body?.skipped], [200, 1, 1]);
+const rerun = await call('POST', '/api/reminders/run', { token: demoToken });
+expect('a second run the same day sends nothing again', [rerun.body?.sent, rerun.body?.skipped], [0, 2]);
+const sentReminders = await call('GET', '/api/reminders', { token: demoToken });
+expect(
+  'the reminder is listed as sent',
+  sentReminders.body?.data?.map((r) => [r.invoiceNumber, r.status, r.recipient]),
+  [['PNS-0003', 'sent', 'billing@delhibakers.example']],
+);
+expect(
+  'another business sees no reminders',
+  (await call('GET', '/api/reminders', { token: otherToken })).body?.total,
+  0,
+);
