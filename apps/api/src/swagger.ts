@@ -14,9 +14,11 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
         `Invoice status is one of: ${INVOICE_STATUSES.join(', ')}. ` +
         'Sign in with POST /api/auth/login and send the access token as `Authorization: Bearer <token>`; ' +
         'every request only sees the data of the signed-in user’s business. ' +
-        'Vendor bills are uploaded as PDF (multipart field `file`, at most 5 MB) and saved after review.',
+        'Vendor bills are uploaded as PDF (multipart field `file`, at most 5 MB) and saved after review. ' +
+        'Payments are recorded against sent invoices and update their status at once; reminder emails go out ' +
+        'before and after the due date, each one only once.',
     )
-    .setVersion('0.4.0')
+    .setVersion('0.5.0')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

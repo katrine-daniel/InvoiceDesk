@@ -8,6 +8,10 @@ import {
   type CustomerRecord,
   type Invoice,
   type InvoiceState,
+  type ListRemindersQuery,
+  type PaymentProblem,
+  type PaymentRecord,
+  type ReminderRecord,
   type SaveBillInput,
 } from '@invoicedesk/shared';
 import type { INestApplication } from '@nestjs/common';
@@ -50,7 +54,10 @@ import {
   type StoredInvoice,
 } from '../src/invoices/invoice-store';
 import { PDF_TEXT_READER, UnpdfTextReader, type PdfTextReader } from '../src/bills/pdf-text';
+import { PAYMENT_STORE, type NewPayment, type PaymentStore } from '../src/payments/payment-store';
 import { PRISMA } from '../src/prisma/prisma.module';
+import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
+import { REMINDER_STORE, type NewReminder, type ReminderStore } from '../src/reminders/reminder-store';
 import { setupSwagger } from '../src/swagger';
 
 export const testConfig: AuthConfig = {
@@ -128,6 +135,16 @@ export class InMemoryAccountStore implements AccountStore {
   }
   async revokeTokenFamily(familyId: string, at: Date) {
     for (const t of this.tokens.values()) if (t.familyId === familyId && !t.revokedAt) t.revokedAt = at;
+  }
+  async deleteExpiredRefreshTokens(before: Date) {
+    let removed = 0;
+    for (const [hash, t] of this.tokens) {
+      if (t.expiresAt < before) {
+        this.tokens.delete(hash);
+        removed += 1;
+      }
+    }
+    return removed;
   }
 }
 
@@ -340,12 +357,166 @@ export class InMemoryBillStore implements BillStore {
   }
 }
 
+/** The same contract as PrismaPaymentStore, kept in memory next to the invoices' own payment lists. */
+export class InMemoryPaymentStore implements PaymentStore {
+  records = new Map<string, PaymentRecord[]>();
+  users = new Map<string, string>();
+  private seq = 0;
+
+  constructor(
+    private readonly invoices: InMemoryInvoiceStore,
+    private readonly accounts: InMemoryAccountStore,
+  ) {}
+
+  private invoice(businessId: string, invoiceId: string) {
+    return this.invoices.invoices.get(businessId)?.find((i) => i.id === invoiceId);
+  }
+  async list(businessId: string, invoiceId: string) {
+    return this.invoice(businessId, invoiceId) ? structuredClone(this.records.get(invoiceId) ?? []) : null;
+  }
+  async record(
+    businessId: string,
+    invoiceId: string,
+    payment: NewPayment,
+    check: (invoice: Invoice) => PaymentProblem | null,
+  ) {
+    const invoice = this.invoice(businessId, invoiceId);
+    if (!invoice) return { status: 'not_found' as const };
+    const problem = check(structuredClone(invoice));
+    if (problem) return { status: 'refused' as const, problem };
+    const record: PaymentRecord = {
+      id: `pay_${++this.seq}`,
+      date: payment.date,
+      amount: payment.amount,
+      method: payment.method,
+      reference: payment.reference,
+      notes: payment.notes,
+      recordedBy: this.accounts.users.get(payment.recordedById)?.name ?? null,
+      recordedAt: new Date(Date.UTC(2026, 11, 18, 6, 0, this.seq)).toISOString(),
+    };
+    this.records.set(invoiceId, [...(this.records.get(invoiceId) ?? []), record]);
+    invoice.payments.push({ date: payment.date, amount: payment.amount });
+    return { status: 'recorded' as const, paymentId: record.id };
+  }
+  async delete(businessId: string, invoiceId: string, paymentId: string) {
+    const invoice = this.invoice(businessId, invoiceId);
+    const list = this.records.get(invoiceId) ?? [];
+    const record = list.find((p) => p.id === paymentId);
+    if (!invoice || !record) return false;
+    this.records.set(
+      invoiceId,
+      list.filter((p) => p !== record),
+    );
+    const index = invoice.payments.findIndex((p) => p.date === record.date && p.amount === record.amount);
+    invoice.payments.splice(index, 1);
+    return true;
+  }
+}
+
+/** The same contract as PrismaReminderStore, kept in memory. */
+export class InMemoryReminderStore implements ReminderStore {
+  rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
+  private seq = 0;
+
+  constructor(
+    private readonly invoices: InMemoryInvoiceStore,
+    private readonly customers: InMemoryCustomerStore,
+  ) {}
+
+  async businessesWithSentInvoices() {
+    return [...this.invoices.invoices.entries()]
+      .filter(([, list]) => list.some((i) => i.state === 'sent'))
+      .map(([businessId]) => businessId);
+  }
+  async openInvoices(businessId: string) {
+    const list = await this.invoices.listInvoices(businessId);
+    return list
+      .filter((i) => i.state === 'sent')
+      .map((invoice) => ({
+        invoice,
+        customerEmail: invoice.customerId ? (this.customers.customers.get(invoice.customerId)?.email ?? null) : null,
+      }));
+  }
+  async claimedKeys(businessId: string, invoiceIds: string[]) {
+    return new Set(
+      this.rows
+        .filter((r) => r.businessId === businessId && invoiceIds.includes(r.invoiceId) && r.status !== 'failed')
+        .map((r) => `${r.invoiceId}:${r.kind}:${r.offsetDays}`),
+    );
+  }
+  async claim(businessId: string, reminder: NewReminder) {
+    const existing = this.rows.find(
+      (r) => r.invoiceId === reminder.invoiceId && r.kind === reminder.kind && r.offsetDays === reminder.offsetDays,
+    );
+    if (existing) {
+      if (existing.businessId !== businessId || existing.status !== 'failed') return null;
+      Object.assign(existing, { status: 'pending', error: null, attempts: existing.attempts + 1 }, reminder);
+      return existing.id;
+    }
+    const invoice = this.invoices.invoices.get(businessId)?.find((i) => i.id === reminder.invoiceId);
+    const customer = invoice?.customerId ? this.customers.customers.get(invoice.customerId) : undefined;
+    const row = {
+      id: `rem_${++this.seq}`,
+      businessId,
+      ...reminder,
+      invoiceNumber: invoice?.number ?? '',
+      customerName: customer?.name ?? '',
+      status: 'pending' as const,
+      error: null,
+      attempts: 1,
+      createdAt: new Date(Date.UTC(2026, 11, 18, 6, 0, this.seq)).toISOString(),
+      sentAt: null,
+    };
+    this.rows.push(row);
+    return row.id;
+  }
+  async markSent(id: string, at: Date) {
+    Object.assign(
+      this.rows.find((r) => r.id === id)!,
+      { status: 'sent', sentAt: at.toISOString(), error: null },
+    );
+  }
+  async markFailed(id: string, error: string) {
+    Object.assign(
+      this.rows.find((r) => r.id === id)!,
+      { status: 'failed', error },
+    );
+  }
+  async list(businessId: string, query: ListRemindersQuery) {
+    const rows = this.rows
+      .filter(
+        (r) =>
+          r.businessId === businessId &&
+          (!query.invoiceId || r.invoiceId === query.invoiceId) &&
+          (!query.status || r.status === query.status),
+      )
+      .reverse()
+      .map(({ businessId: _b, attempts: _a, ...record }) => record);
+    return paginate(rows, query.page, query.pageSize);
+  }
+}
+
+/** Records every email instead of sending it; `failFor` makes sending to an address throw. */
+export class FakeMailer implements Mailer {
+  sent: OutgoingEmail[] = [];
+  failFor = new Set<string>();
+
+  async send(email: OutgoingEmail) {
+    if (this.failFor.has(email.to)) throw new Error('SMTP server refused the message');
+    this.sent.push(email);
+    return { messageId: `fake-${this.sent.length}` };
+  }
+}
+
 export interface TestApp {
   app: INestApplication;
   store: InMemoryAccountStore;
   customers: InMemoryCustomerStore;
   invoiceStore: InMemoryInvoiceStore;
   bills: InMemoryBillStore;
+  payments: InMemoryPaymentStore;
+  reminders: InMemoryReminderStore;
+  mailer: FakeMailer;
   /** Invoices per business id; the fake store only returns the asked-for business's invoices. */
   invoices: Map<string, Invoice[]>;
   clock: { now: Date };
@@ -358,6 +529,9 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
   const customers = new InMemoryCustomerStore();
   const invoiceStore = new InMemoryInvoiceStore(customers, store);
   const bills = new InMemoryBillStore();
+  const payments = new InMemoryPaymentStore(invoiceStore, store);
+  const reminders = new InMemoryReminderStore(invoiceStore, customers);
+  const mailer = new FakeMailer();
   const clock = { now: new Date('2026-12-15T06:00:00Z') };
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -373,6 +547,12 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
     .useValue(invoiceStore)
     .overrideProvider(BILL_STORE)
     .useValue(bills)
+    .overrideProvider(PAYMENT_STORE)
+    .useValue(payments)
+    .overrideProvider(REMINDER_STORE)
+    .useValue(reminders)
+    .overrideProvider(MAILER)
+    .useValue(mailer)
     .overrideProvider(PDF_TEXT_READER)
     .useValue(overrides.pdfReader ?? new UnpdfTextReader())
     .overrideProvider(CLOCK)
@@ -388,6 +568,9 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
     customers,
     invoiceStore,
     bills,
+    payments,
+    reminders,
+    mailer,
     invoices: invoiceStore.invoices,
     clock,
     http: () => request(app.getHttpServer()),

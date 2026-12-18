@@ -17,5 +17,6 @@ import { InvoicesService } from './invoices.service';
       inject: [PRISMA],
     },
   ],
+  exports: [INVOICE_STORE],
 })
 export class InvoicesModule {}
