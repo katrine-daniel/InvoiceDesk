@@ -30,6 +30,7 @@ model Business {
   customers Customer[]
   invoices  Invoice[]
   bills     PurchaseBill[]
+  reminders Reminder[]
 }
 
 enum UserRole {
@@ -57,6 +58,7 @@ model User {
   updatedAt     DateTime       @updatedAt
   refreshTokens RefreshToken[]
   uploadedBills PurchaseBill[]
+  payments      Payment[]
 
   @@index([businessId])
 }
@@ -129,6 +131,7 @@ model Invoice {
   updatedAt  DateTime      @updatedAt
   items      InvoiceItem[]
   payments   Payment[]
+  reminders  Reminder[]
 
   @@unique([businessId, number])
   @@index([businessId, dueDate])
@@ -165,19 +168,61 @@ enum PaymentMethod {
   other
 }
 
+/// Money received against a sent invoice. Recorded in a transaction that locks the invoice row, so two
+/// payments at once can never take the balance below zero.
 model Payment {
-  id        String        @id @default(cuid())
-  invoiceId String
-  invoice   Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  date      DateTime      @db.Date
+  id           String        @id @default(cuid())
+  invoiceId    String
+  invoice      Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  date         DateTime      @db.Date
   /// Amount received, in paise.
-  amount    Int
-  method    PaymentMethod
+  amount       Int
+  method       PaymentMethod
   /// UTR, cheque number or other reference from the bank.
-  reference String?
-  createdAt DateTime      @default(now())
+  reference    String?
+  notes        String?
+  recordedById String?
+  recordedBy   User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
 
   @@index([invoiceId])
+}
+
+enum ReminderKind {
+  before_due
+  due_today
+  overdue
+}
+
+enum ReminderStatus {
+  /// Claimed by a run and being sent.
+  pending
+  sent
+  /// Sending failed; the next run tries again.
+  failed
+}
+
+/// A payment reminder email. One row per invoice and schedule step: the unique index is what stops the same
+/// reminder from going out twice, even when two runs overlap.
+model Reminder {
+  id         String         @id @default(cuid())
+  businessId String
+  business   Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoiceId  String
+  invoice    Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  kind       ReminderKind
+  /// Days before the due date (before_due) or after it (overdue); 0 on the due date.
+  offsetDays Int
+  recipient  String
+  subject    String
+  status     ReminderStatus @default(pending)
+  error      String?
+  attempts   Int            @default(1)
+  createdAt  DateTime       @default(now())
+  sentAt     DateTime?
+
+  @@unique([invoiceId, kind, offsetDays])
+  @@index([businessId, createdAt])
 }
 
 enum BillStatus {
