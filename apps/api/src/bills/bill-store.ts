@@ -6,6 +6,7 @@ import {
   type BillRecord,
   type BillStatus,
   type ExtractedBillFields,
+  type ISODate,
   type Page,
   type SaveBillInput,
 } from '@invoicedesk/shared';
@@ -60,6 +61,8 @@ export interface BillStore {
   save(businessId: string, id: string, data: SaveBillInput): Promise<BillDetail | null>;
   document(businessId: string, id: string): Promise<{ fileName: string; content: Uint8Array } | null>;
   delete(businessId: string, id: string): Promise<boolean>;
+  /** Saved bills dated from `from` to `to` (inclusive), for reports. */
+  listSavedBetween(businessId: string, from: ISODate, to: ISODate): Promise<BillRecord[]>;
 }
 
 export const BILL_STORE = Symbol('BILL_STORE');
@@ -207,5 +210,14 @@ export class PrismaBillStore implements BillStore {
     // The PDF goes with it (ON DELETE CASCADE).
     const { count } = await this.prisma.purchaseBill.deleteMany({ where: { id, businessId } });
     return count > 0;
+  }
+
+  async listSavedBetween(businessId: string, from: ISODate, to: ISODate): Promise<BillRecord[]> {
+    const rows = await this.prisma.purchaseBill.findMany({
+      where: { businessId, status: 'saved', billDate: { gte: dbDate(from)!, lte: dbDate(to)! } },
+      select: billFields,
+      orderBy: [{ billDate: 'asc' }, { billNumber: 'asc' }],
+    });
+    return rows.map(toRecord);
   }
 }

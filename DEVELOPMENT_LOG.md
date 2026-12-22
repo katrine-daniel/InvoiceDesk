@@ -208,3 +208,25 @@ Built on the `day-4-pdf-bills` branch, which is itself stacked on `day-3-invoice
 - A reminder left `pending` by a crash in the middle of sending is not retried automatically.
 - Reminder emails are plain text in English only.
 - The web app still shows write buttons to viewers (the API answers 403 and the page shows the message).
+
+## Step 6a — GST report (calculation and API) ✅
+
+**Date:** 2026-12-22
+
+The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel and PDF export, report page). Built on `day-5-payments-reminders`, because the pull requests for days 3–5 still could not be opened (the browser used for GitHub was signed out).
+
+### Built
+
+- `packages/shared/src/gst-report.ts`: `buildGstReport()` adds up output tax on sent invoices (drafts and cancelled invoices carry no GST) and input tax on saved bills (bills waiting for review are left out) for a date range: taxable value, CGST, SGST, IGST and total for each side, a breakdown of sales by GST rate, the invoice and bill rows, and the net tax per head (output minus input; negative means more credit than tax). Optional filter on the sales' payment status (paid, partially paid, due, overdue). `monthRange()`, `reportRange()` and `gstReportQuerySchema` (a `month`, or `from` and `to` of at most a year).
+- API `GET /api/reports/gst?month=YYYY-MM` (or `from`/`to`, optional `status`): every role can read it, scoped to the signed-in business. The bill store gained `listSavedBetween()`.
+- Swagger documents the new endpoint.
+
+### Tests
+
+217 tests (207 before): shared 77 (+6: totals by rate, intra- and inter-state, drafts/cancelled/other months left out, status filter, saved bills only and net tax, month lengths and query rules), API 91 (+4: monthly report, date range and status filter, invalid periods, isolation and sign-in; docs path list), db 3, web 46.
+
+### Open issues
+
+- `npm audit --omit=dev --audit-level=high` now fails on every branch, main included: a new advisory (GHSA-f763-mv98-7rv9) for `mysql2`, which Prisma 7.10.1's CLI pins to 3.24.4. No Prisma 7 release has the fix, and an npm `overrides` entry makes npm drop the package instead of upgrading it. The project uses PostgreSQL only, so the MySQL code is never loaded, but CI's audit step will fail until this is decided (wait for a Prisma patch, or accept this one advisory in CI with a note).
+- Net tax is shown per head; setting IGST credit off against CGST/SGST (the legal order of use) is not worked out.
+- No report page in the web app yet (6b).
