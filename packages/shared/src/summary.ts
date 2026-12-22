@@ -2,11 +2,11 @@ import { amountPaid, balanceDue, invoiceStatus } from './status';
 import type { Invoice, InvoiceStatus, ISODate, Paise } from './types';
 
 export interface InvoiceSummary {
-  /** Owed on issued invoices that are not yet settled, overdue included. */
+  /** Owed on sent invoices that are not yet settled, overdue included. */
   outstanding: Paise;
   /** The part of `outstanding` that is past its due date. */
   overdue: Paise;
-  /** Payments received on issued invoices. */
+  /** Payments received on sent invoices. */
   collected: Paise;
   counts: Record<InvoiceStatus, number>;
 }

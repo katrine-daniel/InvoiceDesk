@@ -21,6 +21,10 @@ model Business {
   gstin     String?
   /// Two-digit GST state code (for example "06" for Haryana). Decides CGST+SGST versus IGST.
   stateCode String     @db.Char(2)
+  /// Put in front of every invoice number: "INV" gives INV-0001.
+  invoicePrefix     String   @default("INV")
+  /// The running number the next invoice gets. Taken and increased in the same transaction as the insert.
+  nextInvoiceNumber Int      @default(1)
   createdAt DateTime   @default(now())
   users     User[]
   customers Customer[]
@@ -74,6 +78,7 @@ model RefreshToken {
   @@index([familyId])
 }
 
+/// Someone the business bills. A customer with invoices cannot be deleted (the invoices keep their customer).
 model Customer {
   id         String    @id @default(cuid())
   businessId String
@@ -82,8 +87,11 @@ model Customer {
   email      String?
   phone      String?
   gstin      String?
+  /// Two-digit GST state code: decides CGST+SGST versus IGST on the customer's invoices.
   stateCode  String    @db.Char(2)
+  address    String?
   createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
   invoices   Invoice[]
 
   @@index([businessId, name])
@@ -95,8 +103,11 @@ enum SupplyType {
 }
 
 enum InvoiceState {
+  /// Still being written: can be edited or deleted.
   draft
-  issued
+  /// Sent to the customer: final, and owed until paid.
+  sent
+  /// Withdrawn: kept for the record, owes nothing.
   cancelled
 }
 
@@ -119,6 +130,8 @@ model Invoice {
 
   @@unique([businessId, number])
   @@index([businessId, dueDate])
+  @@index([businessId, issueDate])
+  @@index([customerId])
 }
 
 /// One line item on an invoice.
@@ -135,6 +148,8 @@ model InvoiceItem {
   unitPrice   Int
   /// GST slab as a percentage: 0, 5, 12, 18 or 28.
   gstRate     Int
+  /// Taken off this item before GST, in paise.
+  discount    Int     @default(0)
 
   @@unique([invoiceId, position])
 }

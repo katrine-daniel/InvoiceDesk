@@ -35,11 +35,21 @@ export const passwordSchema = z
 
 const personName = z.string().trim().min(1, 'Enter a name').max(100);
 const businessName = z.string().trim().min(1, 'Enter the business name').max(120);
-const stateCode = z.string().trim().refine(isGstStateCode, { message: 'Enter a two-digit GST state code' });
-const gstin = z.string().trim().toUpperCase().regex(GSTIN_PATTERN, 'Enter a 15-character GSTIN');
+export const stateCodeSchema = z
+  .string()
+  .trim()
+  .refine(isGstStateCode, { message: 'Enter a two-digit GST state code' });
+export const gstinSchema = z.string().trim().toUpperCase().regex(GSTIN_PATTERN, 'Enter a 15-character GSTIN');
+
+/** What goes in front of a business's invoice numbers ("INV" gives INV-0001). */
+export const invoicePrefixSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9][A-Z0-9/-]{0,9}$/, 'Use 1–10 letters, digits, "-" or "/"');
 
 /** A GSTIN starts with the state code it is registered in. */
-function gstinMatchesState(value: { gstin?: string | null; stateCode?: string }): boolean {
+export function gstinMatchesState(value: { gstin?: string | null; stateCode?: string }): boolean {
   if (!value.gstin || !value.stateCode || !isGstStateCode(value.stateCode)) return true;
   return value.gstin.startsWith(value.stateCode);
 }
@@ -49,8 +59,8 @@ const gstinStateMessage = { message: 'The GSTIN must start with the state code',
 export const registerSchema = z
   .object({
     businessName,
-    stateCode,
-    gstin: gstin.optional(),
+    stateCode: stateCodeSchema,
+    gstin: gstinSchema.optional(),
     name: personName,
     email: emailSchema,
     password: passwordSchema,
@@ -76,8 +86,9 @@ export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export const updateBusinessSchema = z
   .object({
     name: businessName.optional(),
-    stateCode: stateCode.optional(),
-    gstin: gstin.nullable().optional(),
+    stateCode: stateCodeSchema.optional(),
+    gstin: gstinSchema.nullable().optional(),
+    invoicePrefix: invoicePrefixSchema.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Send at least one field to change' })
@@ -109,6 +120,8 @@ export interface BusinessProfile {
   name: string;
   gstin: string | null;
   stateCode: string;
+  /** Put in front of every new invoice number, e.g. "INV" gives INV-0001. */
+  invoicePrefix: string;
 }
 
 export interface AuthTokens {

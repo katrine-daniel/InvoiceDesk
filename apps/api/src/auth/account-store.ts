@@ -39,7 +39,7 @@ export interface NewRefreshToken {
   expiresAt: Date;
 }
 
-export type BusinessPatch = Partial<Pick<BusinessProfile, 'name' | 'stateCode' | 'gstin'>>;
+export type BusinessPatch = Partial<Pick<BusinessProfile, 'name' | 'stateCode' | 'gstin' | 'invoicePrefix'>>;
 
 /** Thrown when an email address already belongs to a user. */
 export class EmailTakenError extends Error {
@@ -84,7 +84,13 @@ const userFields = {
   passwordHash: true,
 } satisfies Prisma.UserSelect;
 
-const businessFields = { id: true, name: true, gstin: true, stateCode: true } satisfies Prisma.BusinessSelect;
+const businessFields = {
+  id: true,
+  name: true,
+  gstin: true,
+  stateCode: true,
+  invoicePrefix: true,
+} satisfies Prisma.BusinessSelect;
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

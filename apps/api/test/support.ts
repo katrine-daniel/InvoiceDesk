@@ -1,5 +1,12 @@
 import 'reflect-metadata';
-import type { Invoice, BusinessProfile } from '@invoicedesk/shared';
+import {
+  formatInvoiceNumber,
+  paginate,
+  type BusinessProfile,
+  type CustomerRecord,
+  type Invoice,
+  type InvoiceState,
+} from '@invoicedesk/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -17,7 +24,20 @@ import {
 } from '../src/auth/account-store';
 import { CLOCK } from '../src/auth/auth.service';
 import { AUTH_CONFIG, type AuthConfig } from '../src/config';
-import { INVOICE_SOURCE, type InvoiceSource } from '../src/invoices/invoice-source';
+import {
+  CUSTOMER_STORE,
+  type CustomerData,
+  type CustomerListOptions,
+  type CustomerPatch,
+  type CustomerStore,
+} from '../src/customers/customer-store';
+import {
+  INVOICE_STORE,
+  type InvoiceData,
+  type InvoiceFilter,
+  type InvoiceStore,
+  type StoredInvoice,
+} from '../src/invoices/invoice-store';
 import { PRISMA } from '../src/prisma/prisma.module';
 import { setupSwagger } from '../src/swagger';
 
@@ -56,6 +76,7 @@ export class InMemoryAccountStore implements AccountStore {
       name: business.name,
       stateCode: business.stateCode,
       gstin: business.gstin ?? null,
+      invoicePrefix: 'INV',
     };
     this.businesses.set(created.id, created);
     const user = await this.createUser(created.id, owner);
@@ -98,10 +119,144 @@ export class InMemoryAccountStore implements AccountStore {
   }
 }
 
+/** The same contract as PrismaCustomerStore, kept in memory. */
+export class InMemoryCustomerStore implements CustomerStore {
+  customers = new Map<string, CustomerRecord & { businessId: string }>();
+  /** Set by the invoice store so delete can refuse customers with invoices. */
+  hasInvoices: (customerId: string) => boolean = () => false;
+  private seq = 0;
+
+  private find(businessId: string, id: string) {
+    const c = this.customers.get(id);
+    return c && c.businessId === businessId ? c : null;
+  }
+  private plain(c: CustomerRecord & { businessId: string }): CustomerRecord {
+    const { businessId, ...record } = c;
+    return record;
+  }
+  async list(businessId: string, { search, page, pageSize }: CustomerListOptions) {
+    const q = search?.toLowerCase();
+    const rows = [...this.customers.values()]
+      .filter((c) => c.businessId === businessId)
+      .filter((c) => !q || [c.name, c.email, c.phone, c.gstin].some((v) => v?.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => ({ ...this.plain(c), invoiceCount: this.hasInvoices(c.id) ? 1 : 0 }));
+    return paginate(rows, page, pageSize);
+  }
+  async get(businessId: string, id: string) {
+    const c = this.find(businessId, id);
+    return c ? this.plain(c) : null;
+  }
+  async create(businessId: string, data: CustomerData) {
+    const c = { id: `cus_${++this.seq}`, businessId, ...data };
+    this.customers.set(c.id, c);
+    return this.plain(c);
+  }
+  async update(businessId: string, id: string, patch: CustomerPatch) {
+    const c = this.find(businessId, id);
+    if (!c) return null;
+    Object.assign(c, patch);
+    return this.plain(c);
+  }
+  async delete(businessId: string, id: string) {
+    if (!this.find(businessId, id)) return 'not_found' as const;
+    if (this.hasInvoices(id)) return 'has_invoices' as const;
+    this.customers.delete(id);
+    return 'deleted' as const;
+  }
+}
+
+/**
+ * The same contract as PrismaInvoiceStore, kept in memory. `invoices` maps a business id to its invoices;
+ * tests may also put plain invoices there directly. Filtering beyond the business is left to the service.
+ */
+export class InMemoryInvoiceStore implements InvoiceStore {
+  invoices = new Map<string, Invoice[]>();
+  notes = new Map<string, string | null>();
+  nextNumber = new Map<string, number>();
+  private seq = 0;
+
+  constructor(
+    private readonly customers: InMemoryCustomerStore,
+    private readonly accounts: InMemoryAccountStore,
+  ) {
+    customers.hasInvoices = (customerId) =>
+      [...this.invoices.values()].some((list) => list.some((i) => i.customerId === customerId));
+  }
+
+  private all(businessId: string): Invoice[] {
+    if (!this.invoices.has(businessId)) this.invoices.set(businessId, []);
+    return this.invoices.get(businessId)!;
+  }
+  private find(businessId: string, id: string): Invoice | undefined {
+    return this.all(businessId).find((i) => i.id === id);
+  }
+  private withCustomerName(businessId: string, invoice: Invoice): Invoice {
+    const customer = invoice.customerId ? this.customers.customers.get(invoice.customerId) : undefined;
+    return structuredClone(
+      customer && customer.businessId === businessId ? { ...invoice, customerName: customer.name } : invoice,
+    );
+  }
+
+  async listInvoices(businessId: string, _filter?: InvoiceFilter) {
+    return this.all(businessId).map((i) => this.withCustomerName(businessId, i));
+  }
+  async getInvoice(businessId: string, id: string): Promise<StoredInvoice | null> {
+    const invoice = this.find(businessId, id);
+    const customer = invoice?.customerId ? await this.customers.get(businessId, invoice.customerId) : null;
+    if (!invoice || !customer) return null;
+    return { invoice: this.withCustomerName(businessId, invoice), customer, notes: this.notes.get(id) ?? null };
+  }
+  async createInvoice(businessId: string, data: InvoiceData) {
+    const prefix = this.accounts.businesses.get(businessId)?.invoicePrefix ?? 'INV';
+    const sequence = this.nextNumber.get(businessId) ?? 1;
+    this.nextNumber.set(businessId, sequence + 1);
+    const invoice: Invoice = {
+      id: `inv_${++this.seq}`,
+      number: formatInvoiceNumber(prefix, sequence),
+      customerId: data.customerId,
+      customerName: '',
+      issueDate: data.issueDate,
+      dueDate: data.dueDate,
+      supplyType: data.supplyType,
+      state: 'draft',
+      items: structuredClone(data.items),
+      payments: [],
+    };
+    this.all(businessId).push(invoice);
+    this.notes.set(invoice.id, data.notes);
+    return invoice.id;
+  }
+  async updateDraft(businessId: string, id: string, data: Partial<InvoiceData>) {
+    const invoice = this.find(businessId, id);
+    if (!invoice || invoice.state !== 'draft') return false;
+    const { notes, items, ...rest } = data;
+    Object.assign(invoice, rest);
+    if (items) invoice.items = structuredClone(items);
+    if (notes !== undefined) this.notes.set(id, notes);
+    return true;
+  }
+  async changeState(businessId: string, id: string, from: readonly InvoiceState[], to: InvoiceState) {
+    const invoice = this.find(businessId, id);
+    if (!invoice || !from.includes(invoice.state)) return false;
+    invoice.state = to;
+    return true;
+  }
+  async deleteDraft(businessId: string, id: string) {
+    const list = this.all(businessId);
+    const index = list.findIndex((i) => i.id === id && i.state === 'draft');
+    if (index === -1) return false;
+    list.splice(index, 1);
+    return true;
+  }
+}
+
 export interface TestApp {
   app: INestApplication;
   store: InMemoryAccountStore;
-  /** Invoices per business id; the fake source only returns the asked-for business's invoices. */
+  customers: InMemoryCustomerStore;
+  invoiceStore: InMemoryInvoiceStore;
+  /** Invoices per business id; the fake store only returns the asked-for business's invoices. */
   invoices: Map<string, Invoice[]>;
   clock: { now: Date };
   http: () => ReturnType<typeof request>;
@@ -110,9 +265,9 @@ export interface TestApp {
 /** The real AppModule (guards, pipes, modules) with the database swapped for in-memory fakes. */
 export async function createTestApp(): Promise<TestApp> {
   const store = new InMemoryAccountStore();
-  const invoices = new Map<string, Invoice[]>();
+  const customers = new InMemoryCustomerStore();
+  const invoiceStore = new InMemoryInvoiceStore(customers, store);
   const clock = { now: new Date('2026-12-15T06:00:00Z') };
-  const source: InvoiceSource = { listInvoices: async (businessId) => invoices.get(businessId) ?? [] };
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PRISMA)
@@ -121,8 +276,10 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(testConfig)
     .overrideProvider(ACCOUNT_STORE)
     .useValue(store)
-    .overrideProvider(INVOICE_SOURCE)
-    .useValue(source)
+    .overrideProvider(CUSTOMER_STORE)
+    .useValue(customers)
+    .overrideProvider(INVOICE_STORE)
+    .useValue(invoiceStore)
     .overrideProvider(CLOCK)
     .useValue(() => clock.now)
     .compile();
@@ -130,7 +287,15 @@ export async function createTestApp(): Promise<TestApp> {
   app.setGlobalPrefix('api');
   setupSwagger(app);
   await app.init();
-  return { app, store, invoices, clock, http: () => request(app.getHttpServer()) };
+  return {
+    app,
+    store,
+    customers,
+    invoiceStore,
+    invoices: invoiceStore.invoices,
+    clock,
+    http: () => request(app.getHttpServer()),
+  };
 }
 
 export const signUp = {

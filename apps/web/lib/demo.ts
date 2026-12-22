@@ -1,4 +1,4 @@
-import { todayIn, type Invoice, type InvoiceLine, type ISODate, type Payment } from '@invoicedesk/shared';
+import { todayIn, type Invoice, type InvoiceItem, type ISODate, type Payment } from '@invoicedesk/shared';
 
 /** Adds days to a YYYY-MM-DD date. */
 export function addDays(date: ISODate, days: number): ISODate {
@@ -19,9 +19,9 @@ type Row = [
 
 // The same fictional print shop as the database seed. Amounts are in rupees, dates relative to today.
 const ROWS: Row[] = [
-  ['PNS-001', 'Sharma Traders', 60, 15, [['Shop board, flex', 1, 12_000]], [[50, 14_160]]],
+  ['PNS-0001', 'Sharma Traders', 60, 15, [['Shop board, flex', 1, 12_000]], [[50, 14_160]]],
   [
-    'PNS-002',
+    'PNS-0002',
     'Gupta Hardware',
     40,
     15,
@@ -32,7 +32,7 @@ const ROWS: Row[] = [
     [],
   ],
   [
-    'PNS-003',
+    'PNS-0003',
     'Delhi Bakers Co.',
     30,
     30,
@@ -42,13 +42,13 @@ const ROWS: Row[] = [
     ],
     [[20, 5_000]],
   ],
-  ['PNS-004', 'Mehta Clinic', 10, 15, [['Glow sign board', 1, 18_500]], []],
-  ['PNS-005', 'Sharma Traders', 5, 30, [['Pamphlets (1000)', 5, 1_400]], []],
-  ['PNS-006', 'Gupta Hardware', 2, 15, [['Banner, 10x4 ft', 2, 1_600]], [[1, 2_000]]],
-  ['PNS-007', 'Delhi Bakers Co.', 0, 30, [['Festive standee', 3, 2_200]], [], true],
+  ['PNS-0004', 'Mehta Clinic', 10, 15, [['Glow sign board', 1, 18_500]], []],
+  ['PNS-0005', 'Sharma Traders', 5, 30, [['Pamphlets (1000)', 5, 1_400]], []],
+  ['PNS-0006', 'Gupta Hardware', 2, 15, [['Banner, 10x4 ft', 2, 1_600]], [[1, 2_000]]],
+  ['PNS-0007', 'Delhi Bakers Co.', 0, 30, [['Festive standee', 3, 2_200]], [], true],
 ];
 
-const GST: Record<string, InvoiceLine['gstRate']> = { 'Letterheads (ream)': 12, 'Pamphlets (1000)': 5 };
+const GST: Record<string, InvoiceItem['gstRate']> = { 'Letterheads (ream)': 12, 'Pamphlets (1000)': 5 };
 
 export function demoInvoices(today: ISODate = todayIn()): Invoice[] {
   return ROWS.map(([number, customerName, issuedDaysAgo, termsDays, lines, paid, draft]): Invoice => {
@@ -61,8 +61,8 @@ export function demoInvoices(today: ISODate = todayIn()): Invoice[] {
       dueDate: addDays(issueDate, termsDays),
       // Delhi Bakers is in another state from the (Haryana) shop, so it pays IGST.
       supplyType: customerName === 'Delhi Bakers Co.' ? 'inter_state' : 'intra_state',
-      state: draft ? 'draft' : 'issued',
-      lines: lines.map(([description, quantity, rupees]) => ({
+      state: draft ? 'draft' : 'sent',
+      items: lines.map(([description, quantity, rupees]) => ({
         description,
         quantity,
         unitPrice: rupees * 100,

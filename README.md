@@ -2,7 +2,7 @@
 
 Invoice tracking for small businesses in India. Upload bills, see what is paid, due or overdue, remind customers before they are late, and export a GST-ready report for your accountant.
 
-> **Status:** early development. The invoice rules, database, sign-in with roles, a read-only invoice API with Swagger docs and the invoice dashboard are built and tested. Creating and editing invoices comes next. Progress is recorded day by day in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md). See the [roadmap](#roadmap).
+> **Status:** early development. The invoice rules, database, sign-in with roles, customers and invoices (create, edit, send, cancel, search, filter, page) in the API and the web app, and Swagger docs are built and tested. PDF upload comes next. Progress is logged in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Why
 
@@ -32,8 +32,9 @@ scripts           End-to-end check of a running API (used by CI)
 ### Rules in `@invoicedesk/shared`
 
 - **Money is stored in paise** (whole numbers), so totals never pick up floating-point errors.
-- **GST per line**: intra-state supplies split tax into CGST and SGST (the odd paisa goes to SGST so the two always add up); inter-state supplies charge IGST.
-- **Payment status is derived, not stored**: an issued invoice is _paid_ once settled, _overdue_ once its due date has passed with money owed, otherwise _partially paid_ or _due_. Drafts and cancelled invoices keep their own state.
+- **GST per item**: an item's discount comes off before tax; intra-state supplies split tax into CGST and SGST (the odd paisa goes to SGST so the two always add up); inter-state supplies charge IGST. Which one applies follows from the customer's state code compared with the business's.
+- **Invoice life**: a _draft_ can be edited or deleted; once _sent_ it is final and owed; a draft or a sent invoice without payments can be _cancelled_. Numbers are the business's prefix and a running number (`INV-0001`), given in the same transaction as the insert so two invoices never share one.
+- **Payment status is derived, not stored**: a sent invoice is _paid_ once settled, _overdue_ once its due date has passed with money owed, otherwise _partially paid_ or _due_. Drafts and cancelled invoices keep their own state.
 - **Dates are calendar dates** (`YYYY-MM-DD`), and "today" is read in Indian time, so an invoice does not turn overdue at 5:30 am.
 
 ## Getting started
@@ -80,22 +81,35 @@ The seed creates the demo owner `owner@printnsign.example` with the password you
 
 Everything except health, sign-up, sign-in, refresh and logout needs `Authorization: Bearer <access token>`, and only ever returns the signed-in user's business.
 
-| Endpoint                           | Who       | Does                                                                                 |
-| ---------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| `GET /api/health`                  | anyone    | `{ "status": "ok" }`                                                                 |
-| `POST /api/auth/register`          | anyone    | Creates a business and its owner; returns `{ user, business, tokens }`               |
-| `POST /api/auth/login`             | anyone    | Email and password; returns `{ user, business, tokens }`                             |
-| `POST /api/auth/refresh`           | anyone    | Swaps a refresh token for a new pair. Each refresh token works once                  |
-| `POST /api/auth/logout`            | anyone    | Revokes a refresh token                                                              |
-| `GET /api/auth/me`                 | signed in | The user and their business                                                          |
-| `GET /api/business`                | signed in | Business profile: name, GSTIN, state code                                            |
-| `PATCH /api/business`              | owner     | Change the business profile                                                          |
-| `GET /api/users`                   | owner     | Everyone who can sign in to the business                                             |
-| `POST /api/users`                  | owner     | Add an owner, accountant or viewer with a first password                             |
-| `GET /api/invoices?status=overdue` | signed in | Invoices with status, GST totals, balance due and days overdue. `status` is optional |
-| `GET /api/invoices/summary`        | signed in | Outstanding, overdue and collected amounts (in paise) and a count per status         |
+| Endpoint                        | Who               | Does                                                                               |
+| ------------------------------- | ----------------- | ---------------------------------------------------------------------------------- |
+| `GET /api/health`               | anyone            | `{ "status": "ok" }`                                                               |
+| `POST /api/auth/register`       | anyone            | Creates a business and its owner; returns `{ user, business, tokens }`             |
+| `POST /api/auth/login`          | anyone            | Email and password; returns `{ user, business, tokens }`                           |
+| `POST /api/auth/refresh`        | anyone            | Swaps a refresh token for a new pair. Each refresh token works once                |
+| `POST /api/auth/logout`         | anyone            | Revokes a refresh token                                                            |
+| `GET /api/auth/me`              | signed in         | The user and their business                                                        |
+| `GET /api/business`             | signed in         | Business profile: name, GSTIN, state code                                          |
+| `PATCH /api/business`           | owner             | Change the business profile                                                        |
+| `GET /api/users`                | owner             | Everyone who can sign in to the business                                           |
+| `POST /api/users`               | owner             | Add an owner, accountant or viewer with a first password                           |
+| `GET /api/customers`            | signed in         | Customers by name, with `search`, `page`, `pageSize` and each one's `invoiceCount` |
+| `GET /api/customers/:id`        | signed in         | One customer                                                                       |
+| `POST /api/customers`           | owner, accountant | Add a customer (name, state code, optional GSTIN, email, phone, address)           |
+| `PATCH /api/customers/:id`      | owner, accountant | Change a customer; `null` clears an optional field                                 |
+| `DELETE /api/customers/:id`     | owner, accountant | Delete a customer without invoices (409 otherwise)                                 |
+| `GET /api/invoices`             | signed in         | Invoices with status, GST totals, balance due and days overdue (see below)         |
+| `GET /api/invoices/summary`     | signed in         | Outstanding, overdue and collected amounts (in paise) and a count per status       |
+| `GET /api/invoices/:id`         | signed in         | One invoice with customer, items (each with its tax), payments and totals          |
+| `POST /api/invoices`            | owner, accountant | Create a draft: `customerId`, `issueDate`, `dueDate`, `notes`, `items[]`           |
+| `PATCH /api/invoices/:id`       | owner, accountant | Change a draft; `items` replaces every item                                        |
+| `POST /api/invoices/:id/send`   | owner, accountant | Draft → sent                                                                       |
+| `POST /api/invoices/:id/cancel` | owner, accountant | Draft or sent → cancelled (not when payments are recorded)                         |
+| `DELETE /api/invoices/:id`      | owner, accountant | Delete a draft                                                                     |
 
-Both invoice endpoints take an optional `today=YYYY-MM-DD`; by default it is today's date in India.
+`GET /api/invoices` takes `status` (`overdue`, `due`, `partially_paid`, `paid`, `draft`, `cancelled`), `search` (invoice number or customer name), `customerId`, `from`/`to` (invoice date), `sort` (`issueDate`, `dueDate`, `number`, `total`), `order` (`asc`/`desc`), `page` and `pageSize` (up to 100), and answers `{ data, page, pageSize, total, totalPages }`. An item is `{ description, quantity, unitPrice, gstRate, discount }` with prices and discounts in paise, up to three decimals of quantity, and GST 0, 5, 12, 18 or 28%. The owner sets the invoice number prefix with `PATCH /api/business { "invoicePrefix": "PNS" }`.
+
+The invoice read endpoints take an optional `today=YYYY-MM-DD` for working out due and overdue; by default it is today's date in India.
 
 Interactive API docs (Swagger UI) are at http://localhost:4000/docs, and the OpenAPI JSON at `/docs-json`. Use **Authorize** with an access token from `POST /api/auth/login`.
 
@@ -117,13 +131,25 @@ INVOICEDESK_API_URL=http://localhost:4000/api npm start -w @invoicedesk/web   # 
 
 With `INVOICEDESK_API_URL` set, the dashboard asks you to sign in (`/login`) or create an account (`/register`). Tokens are kept in httpOnly cookies, and an expired access token is renewed with the refresh token without signing in again. Without `INVOICEDESK_API_URL` (or if the API cannot be reached) the page shows a fictional demo business, and says so.
 
+Pages:
+
+| Page                 | What it does                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `/`                  | Summary cards, search by number or customer, invoice-date range, status tabs, paged invoice list |
+| `/invoices/new`      | New draft: customer, dates, any number of items with discounts, live CGST/SGST or IGST totals    |
+| `/invoices/:id`      | The invoice with every item's tax; edit, send, cancel or delete depending on its state           |
+| `/invoices/:id/edit` | Change a draft                                                                                   |
+| `/customers`         | Customers with search, invoice counts and pages; add, edit, delete (when no invoices)            |
+
+Creating and editing needs the API; in demo mode the list, search, filters and pages work on the demo data.
+
 ### Check a running API end to end
 
 ```bash
 API_URL=http://localhost:4000 DEMO_PASSWORD='choose-a-password-1' node scripts/smoke-api.mjs
 ```
 
-It signs in as the demo owner, registers a second business and checks that it sees none of the demo invoices, and checks roles, refresh-token rotation and logout. CI runs it against PostgreSQL 17.
+It signs in as the demo owner, registers a second business and checks that it sees none of the demo invoices, and checks roles, refresh-token rotation and logout. It then creates a customer and invoices in the database, edits, sends and cancels one, checks search and pages, and creates five invoices at once to check that their numbers never clash. CI runs it against PostgreSQL 17 on a freshly seeded database.
 
 ## Roadmap
 
@@ -131,7 +157,7 @@ It signs in as the demo owner, registers a second business and checks that it se
 | --- | --------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | 1   | Foundation: monorepo, shared rules, database (users, customers, invoices, items, payments), API, dashboard, Prettier, Swagger, CI | ✅    |
 | 2   | Authentication: register, login, JWT access and refresh tokens, roles, per-business data isolation                                | ✅    |
-| 3   | Customer and invoice create/edit, line items, invoice numbering, search, filters, pagination                                      |       |
+| 3   | Customer and invoice create/edit, line items, invoice numbering, search, filters, pagination                                      | ✅    |
 | 4   | PDF upload and auto-fill of invoice number, vendor, date, GST and amount                                                          |       |
 | 5   | Payments (full and partial), history, email reminders for due and overdue invoices                                                |       |
 | 6   | Monthly GST report (CGST/SGST/IGST) with Excel and PDF export                                                                     |       |

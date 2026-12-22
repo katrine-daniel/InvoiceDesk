@@ -28,9 +28,14 @@ describe('API docs', () => {
       '/api/auth/refresh',
       '/api/auth/register',
       '/api/business',
+      '/api/customers',
+      '/api/customers/{id}',
       '/api/health',
       '/api/invoices',
       '/api/invoices/summary',
+      '/api/invoices/{id}',
+      '/api/invoices/{id}/cancel',
+      '/api/invoices/{id}/send',
       '/api/users',
     ]);
     const statusParam = res.body.paths['/api/invoices'].get.parameters.find(
@@ -46,5 +51,8 @@ describe('API docs', () => {
     const register = res.body.paths['/api/auth/register'].post.requestBody.content['application/json'].schema;
     expect(register.required).toEqual(expect.arrayContaining(['businessName', 'email', 'password', 'stateCode']));
     expect(register.properties.password.minLength).toBe(8);
+    const invoice = res.body.paths['/api/invoices'].post.requestBody.content['application/json'].schema;
+    expect(invoice.required).toEqual(expect.arrayContaining(['customerId', 'issueDate', 'dueDate', 'items']));
+    expect(invoice.properties.items.items.properties.gstRate).toBeDefined();
   });
 });

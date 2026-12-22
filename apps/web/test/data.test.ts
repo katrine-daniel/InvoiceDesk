@@ -9,12 +9,13 @@ describe('demo data', () => {
   it('shows every kind of invoice', async () => {
     const { source, summary, invoices } = await loadDashboard({ today });
     expect(source).toBe('demo');
-    expect(invoices).toHaveLength(7);
+    expect(invoices.total).toBe(7);
+    expect(invoices.data).toHaveLength(7);
     expect(summary.counts).toEqual({ draft: 1, cancelled: 0, paid: 1, partially_paid: 2, due: 2, overdue: 1 });
   });
 
   it('charges IGST to the customer in another state', () => {
-    const delhi = demoInvoices(today).find((i) => i.number === 'PNS-003');
+    const delhi = demoInvoices(today).find((i) => i.number === 'PNS-0003');
     expect(delhi?.supplyType).toBe('inter_state');
   });
 });
@@ -33,7 +34,7 @@ describe('API data', () => {
             collected: 0,
             counts: { draft: 0, cancelled: 0, paid: 0, partially_paid: 0, due: 1, overdue: 0 },
           }
-        : [];
+        : { data: [], page: 1, pageSize: 20, total: 0, totalPages: 0 };
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
     const result = await loadDashboard({ apiUrl: 'http://api.test/api/', accessToken: 'tok', today, fetchImpl });

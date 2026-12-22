@@ -72,3 +72,51 @@ Also verified by hand: the smoke script passes against the built API on PGlite, 
 - No email verification, password reset, password change or user removal yet.
 - Expired and revoked refresh tokens stay in the table; a clean-up job can come with the scheduled jobs on day 5.
 - The shared invoice type still calls items `lines` (day 3).
+
+## Day 3 — Customers and invoices ✅
+
+**Date:** 2026-12-16
+
+### Built
+
+- **Shared rules** (`packages/shared/src/invoicing.ts`, `gst.ts`):
+  - The invoice row type is now `InvoiceItem` and invoices have `items` (was `lines`), matching the database.
+  - Per-item **discount** in paise, taken off before GST. Totals now report `subtotal`, `discount`, `taxable`, CGST/SGST/IGST and `total`. `supplyTypeFor()` picks CGST + SGST or IGST from the business and customer state codes.
+  - Invoice state `issued` is now **`sent`**: Draft → Sent → (Cancelled). Payment status stays derived (due, partially paid, paid, overdue). `canDo()` says what each state allows: only drafts are edited, sent or deleted; drafts and sent invoices can be cancelled.
+  - zod schemas for creating/updating customers and invoices and for the list queries (status, search, customer, date range, sort, order, page, page size), used by the API and the web forms.
+  - `queryInvoiceViews()`: one implementation of search, filters, natural-order sorting and pagination, used by the API and by the demo data. `formatInvoiceNumber()` gives `PREFIX-0001`.
+- **API**:
+  - `customers` module: list (search, pages, invoice counts), get, create, update, delete. A customer with invoices cannot be deleted (409; the foreign key backs this up).
+  - `invoices` module: list with search/filters/sort/pages, get one with per-item tax and payments, create draft, update draft (items replaced), send, cancel (refused when payments exist), delete draft.
+  - **Numbering per business**: the API takes `Business.nextInvoiceNumber` with an `UPDATE … increment` in the same transaction as the insert, so concurrent creates queue on the row lock and never share a number. If a number already exists (for example after the prefix was changed back), it skips ahead. The owner sets the prefix with `PATCH /api/business`.
+  - The place of supply is worked out by the API from the customer's state, and again on every draft edit.
+  - Writes are limited to owners and accountants; viewers read only. Every query filters by the signed-in user's business; another business's ids answer 404.
+  - State changes use conditional updates (`WHERE state IN (...)`), so a draft sent in the meantime is not edited.
+  - Swagger: every new endpoint with request bodies from the zod schemas; version 0.3.0.
+- **Web app**: navigation (Invoices, Customers); dashboard search box, invoice-date range, status tabs and pages (all in the URL); new/edit invoice form with any number of items, rupee input, discounts and live CGST/SGST or IGST totals; invoice page with per-item tax and Edit/Mark as sent/Cancel/Delete; customer list, add and edit forms with field errors; loading, error and not-found pages; empty states. Form parsing and API calls live in `lib/` (no business logic in React components).
+- **Seed**: the demo business numbers invoices `PNS-0001`…`PNS-0007` and continues at `PNS-0008`; one item has a discount; customers can have an address.
+- **CI smoke script**: 15 more end-to-end checks against PostgreSQL (create, number, IGST with discounts, edit, send, refuse edit, refuse customer delete, search, pages, isolation, cancel, five concurrent creates get distinct consecutive numbers, delete drafts and customers).
+
+### Database
+
+- `20261216000000_invoice_crud`: renames the enum value `issued` to `sent` (rows kept), adds `Business.invoicePrefix` (default `INV`) and `Business.nextInvoiceNumber`, `Customer.address` and `Customer.updatedAt`, `InvoiceItem.discount` (default 0), and indexes on `Invoice(businessId, issueDate)` and `Invoice(customerId)`.
+- Checked on a local PostgreSQL-compatible server (PGlite): the migration upgrades a database holding an `issued` invoice (it becomes `sent`, items get discount 0), `prisma migrate diff` reports no drift, the seed runs, and the smoke script's sequential checks pass. PGlite serves every connection from one session, so the concurrent-numbering check can only be trusted on real PostgreSQL (CI).
+
+### Tests
+
+139 tests (84 before today): shared 46 (+17: discounts, totals, validation, search/filter/sort/pages, numbering, allowed actions), db 3, API 58 (+19: customers 7, invoice CRUD 12 — numbering, IGST, validation, lifecycle, overdue, cancel with payments, isolation, roles, list filters), web 32 (+19: form parsing, API client, URL queries, demo paging, server-rendered table and pager).
+
+Also checked by hand in the browser against the API on PGlite: sign in, create an invoice with a discount (live totals match the saved invoice), edit it to an out-of-state customer (switches to IGST), mark it as sent (shows Due with balance), customer validation (GSTIN/state mismatch), add a customer, search and page the invoice list.
+
+### Decisions
+
+- Numbers are given when a draft is created, so a deleted draft leaves a gap in the sequence. Only drafts can be deleted; sent invoices are cancelled instead and keep their number.
+- Status filtering, sorting and paging happen in the API after the business's invoices are loaded (status depends on today and payments). Fine for a small business's volume; a SQL version can come with the dashboard work if needed.
+- Discounts are per item and in rupees (not percentages), which keeps the GST arithmetic exact.
+
+### Open issues
+
+- The invoice form lists the first 100 customers; a searchable picker is needed for larger customer lists.
+- The web app does not hide write buttons from viewers yet; the API refuses with 403 and the page shows the message.
+- Rate limiting and account lockout are still open (day 9).
+- Expired refresh tokens still need a clean-up job (day 5).

@@ -14,12 +14,15 @@ export type GstRate = (typeof GST_RATES)[number];
  */
 export type SupplyType = 'intra_state' | 'inter_state';
 
-export interface InvoiceLine {
+/** One line item on an invoice. */
+export interface InvoiceItem {
   description: string;
   quantity: number;
   /** Price of one unit before GST. */
   unitPrice: Paise;
   gstRate: GstRate;
+  /** Amount taken off this item before GST (a trade discount lowers the taxable value). Defaults to 0. */
+  discount?: Paise;
 }
 
 export interface Payment {
@@ -27,24 +30,33 @@ export interface Payment {
   amount: Paise;
 }
 
-/** What the business has done with the invoice. Payment status is derived, never stored. */
-export type InvoiceState = 'draft' | 'issued' | 'cancelled';
+/**
+ * Where the invoice is in its life: a draft can still be edited, a sent invoice is final and is owed,
+ * a cancelled invoice is kept for the record but owes nothing. Payment status is derived, never stored.
+ */
+export const INVOICE_STATES = ['draft', 'sent', 'cancelled'] as const;
+export type InvoiceState = (typeof INVOICE_STATES)[number];
 
 export interface Invoice {
   id: string;
   number: string;
+  customerId?: string;
   customerName: string;
   issueDate: ISODate;
   dueDate: ISODate;
   supplyType: SupplyType;
   state: InvoiceState;
-  lines: InvoiceLine[];
+  items: InvoiceItem[];
   payments: Payment[];
 }
 
 export type InvoiceStatus = 'draft' | 'cancelled' | 'paid' | 'partially_paid' | 'due' | 'overdue';
 
 export interface TaxBreakdown {
+  /** Quantity × unit price, before any discount. */
+  subtotal: Paise;
+  discount: Paise;
+  /** subtotal − discount: the value GST is charged on. */
   taxable: Paise;
   cgst: Paise;
   sgst: Paise;
