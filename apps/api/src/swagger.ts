@@ -13,9 +13,10 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
         'Money is in paise (₹1 = 100 paise) and dates are YYYY-MM-DD. ' +
         `Invoice status is one of: ${INVOICE_STATUSES.join(', ')}. ` +
         'Sign in with POST /api/auth/login and send the access token as `Authorization: Bearer <token>`; ' +
-        'every request only sees the data of the signed-in user’s business.',
+        'every request only sees the data of the signed-in user’s business. ' +
+        'Vendor bills are uploaded as PDF (multipart field `file`, at most 5 MB) and saved after review.',
     )
-    .setVersion('0.3.0')
+    .setVersion('0.4.0')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

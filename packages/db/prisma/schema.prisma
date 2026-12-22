@@ -29,6 +29,7 @@ model Business {
   users     User[]
   customers Customer[]
   invoices  Invoice[]
+  bills     PurchaseBill[]
 }
 
 enum UserRole {
@@ -55,6 +56,7 @@ model User {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   refreshTokens RefreshToken[]
+  uploadedBills PurchaseBill[]
 
   @@index([businessId])
 }
@@ -176,4 +178,54 @@ model Payment {
   createdAt DateTime      @default(now())
 
   @@index([invoiceId])
+}
+
+enum BillStatus {
+  /// Uploaded and read; the user has not checked the details yet.
+  needs_review
+  /// Checked and saved by the user.
+  saved
+}
+
+/// A bill received from a vendor, uploaded as a PDF. Extracted fields stay null until found or entered.
+model PurchaseBill {
+  id           String        @id @default(cuid())
+  businessId   String
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status       BillStatus    @default(needs_review)
+  vendorName   String?
+  vendorGstin  String?
+  billNumber   String?
+  billDate     DateTime?     @db.Date
+  /// Amounts in paise.
+  taxable      Int?
+  cgst         Int?
+  sgst         Int?
+  igst         Int?
+  total        Int?
+  notes        String?
+  /// Cleaned-up name of the uploaded file (ASCII, ends in .pdf).
+  fileName     String
+  fileSize     Int
+  pageCount    Int
+  /// SHA-256 of the file: the same PDF cannot be uploaded twice by one business.
+  fileSha256   String        @db.Char(64)
+  /// What extraction found at upload time (fields, missing fields, warnings), kept for the review page.
+  extraction   Json
+  uploadedById String?
+  uploadedBy   User?         @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  document     BillDocument?
+
+  @@unique([businessId, fileSha256])
+  @@index([businessId, status])
+  @@index([businessId, billDate])
+}
+
+/// The uploaded PDF itself, kept apart so bill lists never load file contents.
+model BillDocument {
+  billId  String       @id
+  bill    PurchaseBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  content Bytes
 }

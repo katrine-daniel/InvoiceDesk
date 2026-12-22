@@ -54,6 +54,8 @@ const pageSizeField = z.preprocess(
   z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
 );
 const searchField = z.preprocess(emptyToUndefined, z.string().trim().max(100).optional());
+/** Search and page fields shared by every list query. */
+export const listQueryFields = { search: searchField, page: pageField, pageSize: pageSizeField };
 const isoDate = (message: string) => z.string().refine(isValidISODate, { message });
 const optionalDate = (message: string) => z.preprocess(emptyToUndefined, isoDate(message).optional());
 

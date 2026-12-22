@@ -27,6 +27,10 @@ describe('API docs', () => {
       '/api/auth/me',
       '/api/auth/refresh',
       '/api/auth/register',
+      '/api/bills',
+      '/api/bills/upload',
+      '/api/bills/{id}',
+      '/api/bills/{id}/document',
       '/api/business',
       '/api/customers',
       '/api/customers/{id}',
@@ -54,5 +58,17 @@ describe('API docs', () => {
     const invoice = res.body.paths['/api/invoices'].post.requestBody.content['application/json'].schema;
     expect(invoice.required).toEqual(expect.arrayContaining(['customerId', 'issueDate', 'dueDate', 'items']));
     expect(invoice.properties.items.items.properties.gstRate).toBeDefined();
+  });
+
+  it('documents the PDF upload as multipart with a binary file', async () => {
+    const res = await t.http().get('/docs-json').expect(200);
+    const upload = res.body.paths['/api/bills/upload'].post;
+    expect(upload.requestBody.content['multipart/form-data'].schema.properties.file).toMatchObject({
+      type: 'string',
+      format: 'binary',
+    });
+    expect(Object.keys(upload.responses)).toEqual(expect.arrayContaining(['201', '409', '413', '415', '422']));
+    const save = res.body.paths['/api/bills/{id}'].put.requestBody.content['application/json'].schema;
+    expect(save.required).toEqual(expect.arrayContaining(['vendorName', 'billNumber', 'billDate', 'total']));
   });
 });

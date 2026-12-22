@@ -14,7 +14,7 @@ export function AppHeader({
   actions,
 }: {
   title: string;
-  active: 'invoices' | 'customers';
+  active: 'invoices' | 'customers' | 'bills';
   demo: boolean;
   actions?: ReactNode;
 }) {
@@ -36,6 +36,7 @@ export function AppHeader({
           <span className="mr-2 text-sm font-semibold tracking-wide text-indigo-600">INVOICEDESK</span>
           {nav('/', 'Invoices', 'invoices')}
           {nav('/customers', 'Customers', 'customers')}
+          {nav('/bills', 'Bills', 'bills')}
         </nav>
         {demo ? (
           <span className="rounded-md bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
@@ -170,7 +171,13 @@ export function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 /** Shown on pages that change data when the web app runs on demo data only. */
-export function NeedsApi({ title, active = 'invoices' }: { title: string; active?: 'invoices' | 'customers' }) {
+export function NeedsApi({
+  title,
+  active = 'invoices',
+}: {
+  title: string;
+  active?: 'invoices' | 'customers' | 'bills';
+}) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <AppHeader title={title} active={active} demo />

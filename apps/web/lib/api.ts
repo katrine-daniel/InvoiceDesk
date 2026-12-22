@@ -11,10 +11,12 @@ export class SignInRequiredError extends Error {
 }
 
 export type ApiResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; message: string; errors?: Record<string, string> };
+  | { ok: true; data: T }
+  | { ok: false; status: number; message: string; errors?: Record<string, string>; billId?: string };
 
 export interface ApiRequest {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** JSON-encoded, except FormData (file uploads), which is sent as multipart as it is. */
   token?: string;
   body?: unknown;
   fetchImpl?: typeof fetch;
@@ -31,14 +33,16 @@ export async function apiRequest<T>(
 ): Promise<ApiResult<T>> {
   if (!token) throw new SignInRequiredError();
   let res: Response;
+  const multipart = body instanceof FormData;
   try {
     res = await fetchImpl(`${apiUrl.replace(/\/+$/, '')}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        // fetch sets the multipart boundary itself.
+        ...(body === undefined || multipart ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
       cache: 'no-store',
     });
   } catch {
@@ -46,7 +50,11 @@ export async function apiRequest<T>(
   }
   if (res.status === 401) throw new SignInRequiredError();
   if (res.status === 204) return { ok: true, data: undefined as T };
-  const json = (await res.json().catch(() => ({}))) as { message?: unknown; errors?: Record<string, string> };
+  const json = (await res.json().catch(() => ({}))) as {
+    message?: unknown;
+    errors?: Record<string, string>;
+    billId?: unknown;
+  };
   if (res.ok) return { ok: true, data: json as T };
   const message =
     typeof json.message === 'string'
@@ -54,7 +62,13 @@ export async function apiRequest<T>(
       : res.status === 403
         ? 'Your role does not allow this'
         : `Something went wrong (HTTP ${res.status})`;
-  return { ok: false, status: res.status, message, errors: json.errors };
+  return {
+    ok: false,
+    status: res.status,
+    message,
+    errors: json.errors,
+    ...(typeof json.billId === 'string' ? { billId: json.billId } : {}),
+  };
 }
 
 /** Builds a query string from the values that are set, e.g. `?status=due&page=2`. */
