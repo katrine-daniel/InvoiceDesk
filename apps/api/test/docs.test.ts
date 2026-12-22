@@ -40,6 +40,11 @@ describe('API docs', () => {
       '/api/invoices/{id}',
       '/api/invoices/{id}/cancel',
       '/api/invoices/{id}/send',
+      '/api/invoices/{invoiceId}/payments',
+      '/api/invoices/{invoiceId}/payments/{paymentId}',
+      '/api/reminders',
+      '/api/reminders/preview',
+      '/api/reminders/run',
       '/api/users',
     ]);
     const statusParam = res.body.paths['/api/invoices'].get.parameters.find(
@@ -58,6 +63,10 @@ describe('API docs', () => {
     const invoice = res.body.paths['/api/invoices'].post.requestBody.content['application/json'].schema;
     expect(invoice.required).toEqual(expect.arrayContaining(['customerId', 'issueDate', 'dueDate', 'items']));
     expect(invoice.properties.items.items.properties.gstRate).toBeDefined();
+    const payment =
+      res.body.paths['/api/invoices/{invoiceId}/payments'].post.requestBody.content['application/json'].schema;
+    expect(payment.required).toEqual(expect.arrayContaining(['date', 'amount', 'method']));
+    expect(payment.properties.method.enum).toContain('upi');
   });
 
   it('documents the PDF upload as multipart with a binary file', async () => {

@@ -1,8 +1,9 @@
 'use server';
 
-import type { InvoiceDetail } from '@invoicedesk/shared';
+import type { InvoiceDetail, InvoicePayments } from '@invoicedesk/shared';
 import { redirect } from 'next/navigation';
 import { invoiceFormValues, parseInvoiceForm, type InvoiceFormValues } from '../../lib/forms';
+import { errorSummary, parsePaymentForm, paymentFormValues } from '../../lib/payments';
 import { callApi, withError } from '../../lib/server';
 
 export interface InvoiceFormState {
@@ -43,4 +44,30 @@ export async function invoiceAction(form: FormData): Promise<void> {
   const result = await callApi(page, `/invoices/${encodeURIComponent(id)}${suffix}`, { method });
   if (!result.ok) redirect(withError(page, result.message));
   redirect(action === 'delete' ? '/' : page);
+}
+
+/** Records a payment from the form on the invoice page. */
+export async function recordPaymentAction(form: FormData): Promise<void> {
+  const id = form.get('id')?.toString() ?? '';
+  const page = `/invoices/${encodeURIComponent(id)}`;
+  const parsed = parsePaymentForm(paymentFormValues(form));
+  if (!parsed.ok) redirect(withError(page, errorSummary(parsed.errors)));
+  const result = await callApi<InvoicePayments>(page, `/invoices/${encodeURIComponent(id)}/payments`, {
+    method: 'POST',
+    body: parsed.data,
+  });
+  if (!result.ok) redirect(withError(page, result.errors ? errorSummary(result.errors) : result.message));
+  redirect(`${page}?notice=payment-recorded`);
+}
+
+/** Removes a payment recorded by mistake (the API allows this to owners only). */
+export async function deletePaymentAction(form: FormData): Promise<void> {
+  const id = form.get('id')?.toString() ?? '';
+  const paymentId = form.get('paymentId')?.toString() ?? '';
+  const page = `/invoices/${encodeURIComponent(id)}`;
+  const result = await callApi(page, `/invoices/${encodeURIComponent(id)}/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'DELETE',
+  });
+  if (!result.ok) redirect(withError(page, result.message));
+  redirect(`${page}?notice=payment-removed`);
 }

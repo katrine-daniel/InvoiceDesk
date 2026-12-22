@@ -165,3 +165,46 @@ Built on the `day-3-invoices` branch: day 3 is finished and pushed, but its pull
 - Image OCR (scans and photos) is a future enhancement.
 - Two users saving the same vendor bill number at the same moment could both succeed (the check is not backed by a unique index, because bills that need review may have no number yet).
 - Saved bills are not used anywhere else yet; the purchase side of the GST report comes on day 6.
+
+## Day 5 — Payments and reminders ✅
+
+**Date:** 2026-12-18
+
+Built on the `day-4-pdf-bills` branch, which is itself stacked on `day-3-invoices`: both are finished and pushed, but their pull requests still could not be opened (the browser used for GitHub was not signed in), so this branch is stacked on them.
+
+### Built
+
+- **Shared rules**:
+  - `packages/shared/src/payments.ts`: `recordPaymentSchema` (date, amount in paise, method, optional reference and notes), `checkPayment()` (only sent invoices; date between the invoice date and today; no more than the balance due; refuses paid, draft and cancelled invoices with a clear message), `paymentHistory()` (oldest first, balance after each payment), payment method labels.
+  - `packages/shared/src/reminders.ts`: the schedule (3 days before the due date, on the due date, 1, 7, 15 and 30 days after, then every 30 days), `reminderStepFor()` (only the latest step counts, so missed days do not cause a burst of emails), `reminderKey()`, `planReminders()` (marks skips: already sent, customer without email), `reminderEmail()` (plain-text subject and body, mentions part payments), query schemas.
+- **API**:
+  - `payments` module: `GET /api/invoices/:id/payments`, `POST /api/invoices/:id/payments` (owner, accountant), `DELETE /api/invoices/:id/payments/:paymentId` (owner). The payment is checked and inserted in **one transaction with the invoice row locked** (`SELECT … FOR UPDATE`), so racing payments cannot overpay. The response carries the invoice's new status; status is still derived, never stored, so it changes the moment a payment is recorded or removed.
+  - `reminders` module: `GET /api/reminders` (history, filters, pages), `GET /api/reminders/preview` (what today's run would do; `today=` to look at another day), `POST /api/reminders/run` (owner, accountant). Each reminder is **claimed in the database before the email is sent** (unique invoice + step), so overlapping runs never send one twice; failed sends are stored with the reason and retried on the next run.
+  - Mail: console transport by default (emails go to the API log), SMTP through nodemailer when `SMTP_HOST` is set (works with free test inboxes such as Ethereal or a local Mailpit). Settings are checked at start-up.
+  - Daily jobs: with `REMINDERS_ENABLED=true` the API checks every 10 minutes and, once a day from `REMINDER_HOUR` (India time), sends reminders for every business and deletes expired refresh tokens (open since day 2). No extra scheduler dependency.
+  - Swagger: the new endpoints with request bodies from the shared schemas; version 0.5.0.
+- **Web app**: the invoice page shows the payment history with the balance after each payment, a "Record a payment" form (prefilled with today and the full balance; date limited to the invoice date…today), Remove buttons, and the reminders sent for the invoice. New `/reminders` page: reminders due today with skip reasons, "Send N reminders now", and the paged history. "Reminders" in the navigation (which now wraps on small screens). Form parsing lives in `lib/payments.ts` and `lib/reminders.ts`.
+- **CI smoke script**: part payment, overpayment refused, other business refused, two simultaneous payments of the whole balance (one recorded, the other sees the invoice paid), history with running balance, paid status, removal reopens the balance; reminder preview against the seed (PNS-0003 due today is sent, PNS-0002 is skipped for lack of an email), a second run sends nothing, history and isolation.
+
+### Database
+
+- `20261218000000_payments_and_reminders`: `Payment.notes` and `Payment.recordedById` (user, set null on delete); enums `ReminderKind` (`before_due`, `due_today`, `overdue`) and `ReminderStatus` (`pending`, `sent`, `failed`); table `Reminder` (business, invoice, kind, offset days, recipient, subject, status, error, attempts, created/sent times) with a **unique index on (invoice, kind, offset days)** and an index on (business, created).
+- Checked on a local PostgreSQL-compatible server (PGlite): the migration applies on top of day 4, `prisma migrate diff` reports no drift, the seed runs, and the built API passes the smoke script's payment and reminder checks (the reminder email appeared in the API log). The concurrent checks (five invoices at once, two payments at once) do not work on PGlite, which serves every connection from one session ("unnamed prepared statement does not exist"); they run on real PostgreSQL in CI.
+
+### Tests
+
+207 tests (172 before today): shared 71 (+10: payment schema, payment checks, history order and balances, reminder schedule including repeats, paid/draft/cancelled invoices, planning and skips, email text, queries), db 3, API 87 (+17: part and full payments, history, overpayment, dates, drafts and cancelled invoices, cancel refused after payment, removing payments, roles, isolation; reminder runs, duplicates, paid invoices, part-payment text, failed sends and retries, preview of another day, roles and isolation, daily job timing and token clean-up, scheduler and mail settings; Swagger paths), web 46 (+8: payment form parsing, defaults, run summary, plan split, payment and reminder tables rendered on the server).
+
+### Decisions
+
+- Overpayments are refused rather than stored as credit: refunds and credit notes are a separate feature.
+- Only owners can remove a payment; accountants can record them. Removal is a hard delete for now (an audit trail comes with day 9's logging work).
+- Reminders follow one fixed schedule for all businesses; a per-business schedule can come later if needed.
+- The scheduler is a timer inside the API instead of a separate worker or cron service, so there is nothing else to deploy. The database's unique index, not the timer, is what prevents duplicates, so running several API instances is safe.
+
+### Open issues
+
+- The browser check of the new pages was not done in this run: starting the web server needed an approval nobody could give while the run was unattended. The API was checked end to end; the pages are covered by server-rendering tests and the build.
+- A reminder left `pending` by a crash in the middle of sending is not retried automatically.
+- Reminder emails are plain text in English only.
+- The web app still shows write buttons to viewers (the API answers 403 and the page shows the message).

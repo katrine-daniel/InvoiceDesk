@@ -5,11 +5,23 @@ import { BusinessModule } from './business/business.module';
 import { CustomersModule } from './customers/customers.module';
 import { HealthController } from './health.controller';
 import { InvoicesModule } from './invoices/invoices.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RemindersModule } from './reminders/reminders.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, BusinessModule, UsersModule, CustomersModule, InvoicesModule, BillsModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    BusinessModule,
+    UsersModule,
+    CustomersModule,
+    InvoicesModule,
+    PaymentsModule,
+    BillsModule,
+    RemindersModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}

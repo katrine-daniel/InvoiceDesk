@@ -1,7 +1,16 @@
-import { canDo, formatINR, type InvoiceDetail } from '@invoicedesk/shared';
+import {
+  canDo,
+  formatINR,
+  todayIn,
+  type InvoiceDetail,
+  type InvoicePayments,
+  type Page,
+  type ReminderRecord,
+} from '@invoicedesk/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { PaymentsSection, RemindersTable } from '../../../components/Payments';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { dangerButton, primaryButton, secondaryButton } from '../../../components/styles';
 import { AppHeader, NeedsApi, Notice } from '../../../components/ui';
@@ -16,11 +25,11 @@ export default async function InvoicePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   if (!apiUrl()) return <NeedsApi title="Invoice" />;
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const result = await callApi<InvoiceDetail>(`/invoices/${id}`, `/invoices/${encodeURIComponent(id)}`);
   if (!result.ok && result.status === 404) notFound();
   if (!result.ok) {
@@ -32,6 +41,15 @@ export default async function InvoicePage({
     );
   }
   const inv = result.data;
+  const here = `/invoices/${encodeURIComponent(id)}`;
+  // Payments and reminders only exist for invoices that were sent.
+  const [payments, reminders] =
+    inv.state === 'draft'
+      ? [null, null]
+      : await Promise.all([
+          callApi<InvoicePayments>(here, `/invoices/${encodeURIComponent(id)}/payments`),
+          callApi<Page<ReminderRecord>>(here, `/reminders?invoiceId=${encodeURIComponent(id)}&pageSize=50`),
+        ]);
   const action = (name: 'send' | 'cancel' | 'delete', label: string, style: string) => (
     <form action={invoiceAction}>
       <input type="hidden" name="id" value={inv.id} />
@@ -62,6 +80,7 @@ export default async function InvoicePage({
         }
       />
       {error && <Notice tone="red">{error}</Notice>}
+      {!error && notice && NOTICES[notice] && <Notice tone="green">{NOTICES[notice]}</Notice>}
 
       <section className="mb-6 grid gap-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-4">
         <Fact label="Status">
@@ -160,6 +179,19 @@ export default async function InvoicePage({
         </dl>
       </section>
 
+      {payments && !payments.ok && <Notice tone="red">Payments could not be loaded: {payments.message}</Notice>}
+      {payments?.ok && (inv.state === 'sent' || payments.data.payments.length > 0) && (
+        <PaymentsSection invoiceId={inv.id} issueDate={inv.issueDate} history={payments.data} today={todayIn()} />
+      )}
+      {reminders?.ok && inv.state === 'sent' && (
+        <section aria-labelledby="reminders-heading" className="mt-8">
+          <h2 id="reminders-heading" className="mb-3 text-lg font-semibold">
+            Reminders
+          </h2>
+          <RemindersTable reminders={reminders.data.data} showInvoice={false} />
+        </section>
+      )}
+
       <p className="mt-6 text-sm">
         <Link href="/" className="text-indigo-700 hover:underline">
           ← All invoices
@@ -168,6 +200,11 @@ export default async function InvoicePage({
     </main>
   );
 }
+
+const NOTICES: Record<string, string> = {
+  'payment-recorded': 'Payment recorded.',
+  'payment-removed': 'Payment removed.',
+};
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (

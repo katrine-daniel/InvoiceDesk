@@ -71,6 +71,8 @@ export interface AccountStore {
   rotateRefreshToken(oldId: string, next: NewRefreshToken, at: Date): Promise<boolean>;
   revokeRefreshToken(tokenHash: string, at: Date): Promise<void>;
   revokeTokenFamily(familyId: string, at: Date): Promise<void>;
+  /** Deletes refresh tokens that expired before `before` (they can never be used again). Returns how many. */
+  deleteExpiredRefreshTokens(before: Date): Promise<number>;
 }
 
 export const ACCOUNT_STORE = Symbol('ACCOUNT_STORE');
@@ -181,5 +183,10 @@ export class PrismaAccountStore implements AccountStore {
 
   async revokeTokenFamily(familyId: string, at: Date): Promise<void> {
     await this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: at } });
+  }
+
+  async deleteExpiredRefreshTokens(before: Date): Promise<number> {
+    const { count } = await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: before } } });
+    return count;
   }
 }

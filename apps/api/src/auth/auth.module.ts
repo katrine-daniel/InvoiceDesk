@@ -31,6 +31,6 @@ import { TokenService } from './token.service';
     },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [ACCOUNT_STORE, PASSWORD_HASHER, AuthService],
+  exports: [ACCOUNT_STORE, PASSWORD_HASHER, AuthService, CLOCK],
 })
 export class AuthModule {}
