@@ -10,3 +10,4 @@ export * from './invoicing';
 export * from './bills';
 export * from './payments';
 export * from './reminders';
+export * from './gst-report';
