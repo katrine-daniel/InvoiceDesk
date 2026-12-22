@@ -282,6 +282,12 @@ export class InMemoryInvoiceStore implements InvoiceStore {
 
 /** The same contract as PrismaBillStore, kept in memory. */
 export class InMemoryBillStore implements BillStore {
+  async listSavedBetween(businessId: string, from: string, to: string) {
+    return [...this.bills.values()]
+      .filter((e) => e.businessId === businessId && e.bill.status === 'saved')
+      .map(({ bill: { extraction: _extraction, ...record } }) => record)
+      .filter((b) => b.billDate !== null && b.billDate >= from && b.billDate <= to);
+  }
   bills = new Map<string, { businessId: string; bill: BillDetail; sha256: string; content: Uint8Array }>();
   private seq = 0;
 

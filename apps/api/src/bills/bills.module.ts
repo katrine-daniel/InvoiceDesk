@@ -13,5 +13,6 @@ import { PDF_TEXT_READER, UnpdfTextReader } from './pdf-text';
     { provide: BILL_STORE, useFactory: (prisma: PrismaClient) => new PrismaBillStore(prisma), inject: [PRISMA] },
     { provide: PDF_TEXT_READER, useFactory: () => new UnpdfTextReader() },
   ],
+  exports: [BILL_STORE],
 })
 export class BillsModule {}
