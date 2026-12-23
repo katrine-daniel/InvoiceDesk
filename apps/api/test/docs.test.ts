@@ -46,6 +46,8 @@ describe('API docs', () => {
       '/api/reminders/preview',
       '/api/reminders/run',
       '/api/reports/gst',
+      '/api/reports/gst/pdf',
+      '/api/reports/gst/xlsx',
       '/api/users',
     ]);
     const statusParam = res.body.paths['/api/invoices'].get.parameters.find(

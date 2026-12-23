@@ -230,3 +230,23 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - `npm audit --omit=dev --audit-level=high` now fails on every branch, main included: a new advisory (GHSA-f763-mv98-7rv9) for `mysql2`, which Prisma 7.10.1's CLI pins to 3.24.4. No Prisma 7 release has the fix, and an npm `overrides` entry makes npm drop the package instead of upgrading it. The project uses PostgreSQL only, so the MySQL code is never loaded, but CI's audit step will fail until this is decided (wait for a Prisma patch, or accept this one advisory in CI with a note).
 - Net tax is shown per head; setting IGST credit off against CGST/SGST (the legal order of use) is not worked out.
 - No report page in the web app yet (6b).
+
+## Step 6b — GST report export and report page ✅
+
+**Date:** 2026-12-23
+
+### Built
+
+- API `GET /api/reports/gst/xlsx` and `GET /api/reports/gst/pdf` (same `month` / `from`+`to` / `status` query as the JSON report) send the report as a download named `gst-report-<from>-to-<to>.<ext>`.
+- Both files are written without new dependencies: `apps/api/src/reports/xlsx.ts` builds a minimal Office Open XML workbook and zips it with Node's `zlib` (deflate and CRC-32); `apps/api/src/reports/pdf.ts` writes A4 pages in Helvetica with a cross-reference table. `gst-export.ts` lays out the report: workbook sheets Summary (totals, net tax, sales by rate), Sales and Purchases with amounts as numbers in rupees; the PDF has the same tables, repeats table headers on new pages and uses Indian digit grouping.
+- Web: a "GST report" page (`/reports`, new nav item) with a month or date-range picker and a sales status filter, the summary, sales by rate, and the invoice and bill rows (linked), plus "Download Excel" and "Download PDF" buttons. `/reports/gst/[format]` fetches the file from the API with the signed-in user's token, like the bill document route. The form is checked with the shared report rules (`lib/reports.ts`).
+
+### Tests
+
+228 tests (217 before): API 98 (+7: Excel and PDF downloads with headers and content, invalid periods and sign-in for exports, zip/PDF structure, column names, rupee formatting; docs path list), web 50 (+4: report form defaults, month, range, errors), shared 77, db 3. The generated workbook opens in openpyxl and the PDF text was read back with unpdf (3 pages for 90 invoices).
+
+### Open issues
+
+- `npm run build` crashes inside Next.js's static workers on this Windows machine when `NODE_OPTIONS=--no-experimental-webstorage` is set; the flag is only needed for the tests, so the checks run the build without it.
+- PDF text is ASCII only (Helvetica, WinAnsi): non-Latin customer or vendor names show as `?`. Embedding a Unicode font would fix this.
+- `npm audit` still fails on the `mysql2` advisory inside Prisma's CLI (see step 6a).
