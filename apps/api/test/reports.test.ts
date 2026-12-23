@@ -1,4 +1,5 @@
 import type { BillDetail, Invoice } from '@invoicedesk/shared';
+import { inflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, registerBusiness, type TestApp } from './support';
 
@@ -102,5 +103,60 @@ describe('GST report API', () => {
     expect(res.body.sales.invoices.map((i: { number: string }) => i.number)).toEqual(['OTH-0001']);
     expect(res.body.purchases.bills.map((b: { billNumber: string }) => b.billNumber)).toEqual(['OT-1']);
     await t.http().get('/api/reports/gst?month=2026-12').expect(401);
+  });
+
+  const binary = (url: string, headers = auth) =>
+    get(url, headers)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+
+  /** Reads one file out of a zip made with deflate (enough for the workbooks the API writes). */
+  const unzip = (zip: Buffer, name: string): string => {
+    for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
+      const size = zip.readUInt32LE(at + 18);
+      const nameLength = zip.readUInt16LE(at + 26);
+      const start = at + 30 + nameLength + zip.readUInt16LE(at + 28);
+      if (zip.toString('utf8', at + 30, at + 30 + nameLength) === name)
+        return inflateRawSync(zip.subarray(start, start + size)).toString('utf8');
+      at = start + size;
+    }
+    throw new Error(`${name} is not in the zip`);
+  };
+
+  it('exports the report as an Excel workbook', async () => {
+    const res = await binary('/api/reports/gst/xlsx?month=2026-12').expect(200);
+    expect(res.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="gst-report-2026-12-01-to-2026-12-31.xlsx"');
+    const zip = res.body as Buffer;
+    expect(unzip(zip, 'xl/workbook.xml')).toContain('<sheet name="Purchases"');
+    const summary = unzip(zip, 'xl/worksheets/sheet1.xml');
+    expect(summary).toContain('2026-12-01 to 2026-12-31');
+    expect(summary).toContain('<v>342</v>'); // net tax ₹342.00
+    const sales = unzip(zip, 'xl/worksheets/sheet2.xml');
+    expect(sales).toContain('INV-0002');
+    expect(sales).not.toContain('INV-0003');
+    expect(unzip(zip, 'xl/worksheets/sheet3.xml')).toContain('27AAAAA0000A1Z5');
+  });
+
+  it('exports the report as a PDF', async () => {
+    const res = await binary('/api/reports/gst/pdf?month=2026-12&status=overdue').expect(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="gst-report-2026-12-01-to-2026-12-31.pdf"');
+    const pdf = (res.body as Buffer).toString('latin1');
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(pdf).toContain('(INV-0002)');
+    expect(pdf).not.toContain('(INV-0001)');
+    expect(pdf).toContain('overdue only');
+  });
+
+  it('checks the period and sign-in for exports too', async () => {
+    await get('/api/reports/gst/xlsx').expect(400);
+    await get('/api/reports/gst/pdf?month=2026-13').expect(400);
+    await t.http().get('/api/reports/gst/pdf?month=2026-12').expect(401);
   });
 });
