@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { isValidISODate } from './dates';
 import { rupeesToPaise } from './money';
 import type { ISODate, Paise } from './types';
@@ -76,7 +77,19 @@ type Column = 'date' | 'description' | 'reference' | 'credit' | 'debit' | 'amoun
 const HEADER_ALIASES: Record<Column, string[]> = {
   date: ['date', 'txn date', 'transaction date', 'tran date', 'value date', 'posting date'],
   description: ['description', 'narration', 'particulars', 'remarks', 'details', 'transaction details'],
-  reference: ['reference', 'ref', 'ref no', 'reference no', 'reference number', 'chq ref no', 'chqref no', 'cheque no', 'chq no', 'utr', 'utr no'],
+  reference: [
+    'reference',
+    'ref',
+    'ref no',
+    'reference no',
+    'reference number',
+    'chq ref no',
+    'chqref no',
+    'cheque no',
+    'chq no',
+    'utr',
+    'utr no',
+  ],
   credit: ['credit', 'credit amount', 'cr', 'deposit', 'deposits', 'deposit amt', 'deposit amount'],
   debit: ['debit', 'debit amount', 'dr', 'withdrawal', 'withdrawals', 'withdrawal amt', 'withdrawal amount'],
   amount: ['amount', 'transaction amount', 'txn amount'],
@@ -175,7 +188,8 @@ export function parseBankStatement(text: string): ParsedBankStatement {
       errors: [
         {
           row: 1,
-          message: 'No header row found: the file needs Date, Description (or Narration) and Amount or Credit/Debit columns.',
+          message:
+            'No header row found: the file needs Date, Description (or Narration) and Amount or Credit/Debit columns.',
         },
       ],
       repeatedRows: [],
@@ -244,3 +258,34 @@ export function parseBankStatement(text: string): ParsedBankStatement {
   }
   return { lines, errors, repeatedRows };
 }
+
+/** A stored bank statement upload. */
+export interface BankImportSummary {
+  id: string;
+  fileName: string;
+  lineCount: number;
+  duplicateCount: number;
+  uploadedBy: string | null;
+  createdAt: string;
+}
+
+/** A stored bank statement line. */
+export interface BankTransactionRecord {
+  id: string;
+  importId: string;
+  date: ISODate;
+  description: string;
+  reference: string | null;
+  amount: Paise;
+}
+
+/** GET /bank/transactions: an optional `from`/`to` date range. */
+export const bankTransactionsQuerySchema = z
+  .object({
+    from: z.string().refine(isValidISODate, 'Write the date as YYYY-MM-DD').optional(),
+    to: z.string().refine(isValidISODate, 'Write the date as YYYY-MM-DD').optional(),
+  })
+  .strict()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'from must not be after to', path: ['from'] });
+
+export type BankTransactionsQuery = z.infer<typeof bankTransactionsQuerySchema>;
