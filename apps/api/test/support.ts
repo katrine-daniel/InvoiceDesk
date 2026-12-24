@@ -2,6 +2,10 @@ import 'reflect-metadata';
 import {
   formatInvoiceNumber,
   paginate,
+  type BankImportSummary,
+  type BankLine,
+  type BankTransactionRecord,
+  type BankTransactionsQuery,
   type BillDetail,
   type BillRecord,
   type BusinessProfile,
@@ -54,6 +58,7 @@ import {
   type StoredInvoice,
 } from '../src/invoices/invoice-store';
 import { PDF_TEXT_READER, UnpdfTextReader, type PdfTextReader } from '../src/bills/pdf-text';
+import { BANK_STORE, type BankStore, type SavedImport } from '../src/bank/bank-store';
 import { PAYMENT_STORE, type NewPayment, type PaymentStore } from '../src/payments/payment-store';
 import { PRISMA } from '../src/prisma/prisma.module';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
@@ -514,6 +519,72 @@ export class FakeMailer implements Mailer {
   }
 }
 
+/** The same contract as PrismaBankStore, kept in memory. */
+export class InMemoryBankStore implements BankStore {
+  imports: (BankImportSummary & { businessId: string })[] = [];
+  transactions: (BankTransactionRecord & { businessId: string; fingerprint: string })[] = [];
+  private seq = 0;
+
+  constructor(private readonly accounts: InMemoryAccountStore) {}
+
+  async existing(businessId: string, fingerprints: string[]): Promise<Set<string>> {
+    const wanted = new Set(fingerprints);
+    return new Set(
+      this.transactions
+        .filter((t) => t.businessId === businessId && wanted.has(t.fingerprint))
+        .map((t) => t.fingerprint),
+    );
+  }
+
+  async save(businessId: string, uploadedById: string, fileName: string, lines: BankLine[]): Promise<SavedImport> {
+    const known = await this.existing(
+      businessId,
+      lines.map((l) => l.fingerprint),
+    );
+    const id = `imp_${++this.seq}`;
+    const fresh = lines.filter((l) => !known.has(l.fingerprint));
+    for (const l of fresh) {
+      this.transactions.push({
+        id: `btx_${++this.seq}`,
+        businessId,
+        importId: id,
+        date: l.date,
+        description: l.description,
+        reference: l.reference,
+        amount: l.amount,
+        fingerprint: l.fingerprint,
+      });
+    }
+    const summary: BankImportSummary = {
+      id,
+      fileName,
+      lineCount: fresh.length,
+      duplicateCount: lines.length - fresh.length,
+      uploadedBy: this.accounts.users.get(uploadedById)?.name ?? null,
+      createdAt: new Date(Date.UTC(2026, 11, 15, 6, 0, this.seq)).toISOString(),
+    };
+    this.imports.push({ ...summary, businessId });
+    return { import: summary, stored: new Set(fresh.map((l) => l.fingerprint)) };
+  }
+
+  async listImports(businessId: string): Promise<BankImportSummary[]> {
+    return this.imports
+      .filter((i) => i.businessId === businessId)
+      .reverse()
+      .map(({ businessId: _b, ...i }) => i);
+  }
+
+  async listTransactions(businessId: string, query: BankTransactionsQuery): Promise<BankTransactionRecord[]> {
+    return this.transactions
+      .filter(
+        (t) =>
+          t.businessId === businessId && (!query.from || t.date >= query.from) && (!query.to || t.date <= query.to),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map(({ businessId: _b, fingerprint: _f, ...t }) => t);
+  }
+}
+
 export interface TestApp {
   app: INestApplication;
   store: InMemoryAccountStore;
@@ -522,6 +593,7 @@ export interface TestApp {
   bills: InMemoryBillStore;
   payments: InMemoryPaymentStore;
   reminders: InMemoryReminderStore;
+  bank: InMemoryBankStore;
   mailer: FakeMailer;
   /** Invoices per business id; the fake store only returns the asked-for business's invoices. */
   invoices: Map<string, Invoice[]>;
@@ -537,6 +609,7 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
   const bills = new InMemoryBillStore();
   const payments = new InMemoryPaymentStore(invoiceStore, store);
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
+  const bank = new InMemoryBankStore(store);
   const mailer = new FakeMailer();
   const clock = { now: new Date('2026-12-15T06:00:00Z') };
 
@@ -557,6 +630,8 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
     .useValue(payments)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
+    .overrideProvider(BANK_STORE)
+    .useValue(bank)
     .overrideProvider(MAILER)
     .useValue(mailer)
     .overrideProvider(PDF_TEXT_READER)
@@ -576,6 +651,7 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
     bills,
     payments,
     reminders,
+    bank,
     mailer,
     invoices: invoiceStore.invoices,
     clock,
