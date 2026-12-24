@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
+import { BankModule } from './bank/bank.module';
 import { BillsModule } from './bills/bills.module';
 import { BusinessModule } from './business/business.module';
 import { CustomersModule } from './customers/customers.module';
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
     BillsModule,
     RemindersModule,
     ReportsModule,
+    BankModule,
   ],
   controllers: [HealthController],
 })
