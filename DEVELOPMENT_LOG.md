@@ -250,3 +250,24 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - `npm run build` crashes inside Next.js's static workers on this Windows machine when `NODE_OPTIONS=--no-experimental-webstorage` is set; the flag is only needed for the tests, so the checks run the build without it.
 - PDF text is ASCII only (Helvetica, WinAnsi): non-Latin customer or vendor names show as `?`. Embedding a Unicode font would fix this.
 - `npm audit` still fails on the `mysql2` advisory inside Prisma's CLI (see step 6a).
+
+## Step 7a — Bank CSV upload ✅
+
+**Date:** 2026-12-24
+
+### Built
+
+- Shared `bank.ts`: an RFC 4180 CSV reader (quotes, CRLF, BOM) and `parseBankStatement`, which finds the header row in the first 20 rows (Date, Description/Narration/Particulars, Amount with optional Cr/Dr type, or Withdrawal/Deposit columns, optional Reference/UTR), reads Indian date formats (05/12/2026, 05-Dec-2026, 2026-12-05 …) and amounts (lakh grouping, `-`, `(…)`, `Cr`/`Dr`), skips footer lines without a date and reports bad rows with line numbers. Money in is positive paise, money out negative.
+- Duplicate detection: each line gets a fingerprint (date, amount, reference, description and its repeat number in the file). Uploading the same or an overlapping statement skips lines already stored, while two genuine identical payments in one file stay two lines (they are listed as `repeatedRows`).
+- DB: `BankImport` and `BankTransaction` (unique business + fingerprint), migration `20261224000000_bank_imports`.
+- API (`bank` tag): `POST /api/bank/imports/preview` (check only, marks `duplicate`), `POST /api/bank/imports` (stores new lines; a file with any invalid row is refused as a whole with `rows[]`), `GET /api/bank/imports`, `GET /api/bank/transactions?from&to`. Owner/accountant upload, viewers read; 2 MB and 5,000-line limits; binary files (Excel) get 415.
+
+### Tests
+
+266 tests (228 before): shared 107 (+30: CSV quoting, date and amount formats, header detection, repeats, row errors), API 106 (+8: preview, import and re-import of overlapping files, invalid rows, missing/empty/binary/oversized files, date filter, business separation, roles; docs path list), web 50, db 3.
+
+### Open issues
+
+- No web page for the upload yet; it comes with matching in step 7b.
+- Only UTF-8 CSV is read; statements exported as `.xls`/`.xlsx` must be saved as CSV first.
+- The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.
