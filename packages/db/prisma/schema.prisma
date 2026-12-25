@@ -174,19 +174,21 @@ enum PaymentMethod {
 /// Money received against a sent invoice. Recorded in a transaction that locks the invoice row, so two
 /// payments at once can never take the balance below zero.
 model Payment {
-  id           String        @id @default(cuid())
-  invoiceId    String
-  invoice      Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  date         DateTime      @db.Date
+  id              String           @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  date            DateTime         @db.Date
   /// Amount received, in paise.
-  amount       Int
-  method       PaymentMethod
+  amount          Int
+  method          PaymentMethod
   /// UTR, cheque number or other reference from the bank.
-  reference    String?
-  notes        String?
-  recordedById String?
-  recordedBy   User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
-  createdAt    DateTime      @default(now())
+  reference       String?
+  notes           String?
+  recordedById    String?
+  recordedBy      User?            @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  /// The bank statement line this payment was matched from, if any.
+  bankTransaction BankTransaction?
+  createdAt       DateTime         @default(now())
 
   @@index([invoiceId])
 }
@@ -310,6 +312,9 @@ model BankTransaction {
   /// Signed paise: money in is positive, money out negative.
   amount      Int
   fingerprint String
+  /// The payment recorded when someone confirmed which invoice this line pays; null while unmatched.
+  paymentId   String?    @unique
+  payment     Payment?   @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   createdAt   DateTime   @default(now())
 
   @@unique([businessId, fingerprint])
