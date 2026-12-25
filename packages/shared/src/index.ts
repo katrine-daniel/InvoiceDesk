@@ -12,3 +12,4 @@ export * from './payments';
 export * from './reminders';
 export * from './gst-report';
 export * from './bank';
+export * from './bank-matching';

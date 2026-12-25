@@ -30,6 +30,8 @@ describe('API docs', () => {
       '/api/bank/imports',
       '/api/bank/imports/preview',
       '/api/bank/transactions',
+      '/api/bank/transactions/unmatched',
+      '/api/bank/transactions/{id}/match',
       '/api/bills',
       '/api/bills/upload',
       '/api/bills/{id}',

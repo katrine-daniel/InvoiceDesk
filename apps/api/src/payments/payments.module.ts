@@ -17,5 +17,6 @@ import { PaymentsService } from './payments.service';
       inject: [PRISMA],
     },
   ],
+  exports: [PaymentsService],
 })
 export class PaymentsModule {}

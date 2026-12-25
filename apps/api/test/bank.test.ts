@@ -138,3 +138,84 @@ describe('bank statement import', () => {
     await t.http().get('/api/bank/imports').expect(401);
   });
 });
+
+describe('matching bank lines to invoices', () => {
+  // ₹1,000 at 18% → ₹1,180, the amount of the 2 December line, which names INV-0001.
+  async function newInvoice(name = 'Patil Boutique', send = true): Promise<string> {
+    const customer = await t.http().post('/api/customers').set(owner).send({ name, stateCode: '27' }).expect(201);
+    const items = [{ description: 'Alteration', quantity: 1, unitPrice: 100_000, gstRate: 18 }];
+    const created = await t
+      .http()
+      .post('/api/invoices')
+      .set(owner)
+      .send({ customerId: customer.body.id, issueDate: '2026-11-20', dueDate: '2026-12-05', items })
+      .expect(201);
+    if (send) await t.http().post(`/api/invoices/${created.body.id}/send`).set(owner).expect(200);
+    return created.body.id;
+  }
+  const lineId = (date: string) => t.bank.transactions.find((l) => l.date === date)!.id;
+  const match = (id: string, invoiceId: string, auth = owner) =>
+    t.http().post(`/api/bank/transactions/${id}/match`).set(auth).send({ invoiceId });
+
+  it('suggests invoices for money received but pays nothing until a match is confirmed', async () => {
+    const first = await newInvoice();
+    const second = await newInvoice('Mehta Traders');
+    await upload('imports', december).expect(201);
+
+    const res = await t.http().get('/api/bank/transactions/unmatched').set(owner).expect(200);
+    expect(res.body).toHaveLength(1); // money paid out is never listed
+    expect(res.body[0]).toMatchObject({ date: '2026-12-02', amount: 118_000, match: null });
+    expect(res.body[0].suggestions.map((s: { invoiceId: string }) => s.invoiceId)).toEqual([first, second]);
+    expect(res.body[0].suggestions[0]).toMatchObject({ invoiceNumber: 'INV-0001', balanceDue: 118_000 });
+    expect((await t.http().get(`/api/invoices/${first}/payments`).set(owner).expect(200)).body.status).not.toBe('paid');
+
+    const confirmed = await match(lineId('2026-12-02'), first).expect(200);
+    expect(confirmed.body).toMatchObject({ status: 'paid', balanceDue: 0 });
+    expect(confirmed.body.payments[0]).toMatchObject({ amount: 118_000, method: 'bank_transfer', reference: 'UTR123' });
+    expect((await t.http().get('/api/bank/transactions/unmatched').set(owner).expect(200)).body).toEqual([]);
+    const all = await t.http().get('/api/bank/transactions').set(owner).expect(200);
+    expect(all.body.find((l: { date: string }) => l.date === '2026-12-02').match).toMatchObject({
+      invoiceId: first,
+      invoiceNumber: 'INV-0001',
+    });
+  });
+
+  it('refuses a second match, money paid out, unopened or unknown invoices and overpayments', async () => {
+    const invoiceId = await newInvoice();
+    const draft = await newInvoice('Draft Customer', false);
+    await upload('imports', [december, '05/12/2026,IMPS big,,,"9,999.00"'].join('\n')).expect(201);
+    const received = lineId('2026-12-02');
+
+    await match(lineId('2026-12-03'), invoiceId).expect(400);
+    await match(received, draft).expect(409);
+    await match(received, 'nope').expect(404);
+    await match('nope', invoiceId).expect(404);
+    await t.http().post(`/api/bank/transactions/${received}/match`).set(owner).send({}).expect(400);
+    const over = await match(lineId('2026-12-05'), invoiceId).expect(400);
+    expect(over.body.errors.amount).toContain('balance due');
+
+    await match(received, invoiceId).expect(200);
+    await match(received, invoiceId).expect(409);
+  });
+
+  it('undoes a match, keeps businesses apart and lets only owners and accountants match', async () => {
+    const invoiceId = await newInvoice();
+    await upload('imports', december).expect(201);
+    const id = lineId('2026-12-02');
+    const viewer = await addUser('viewer');
+    const accountant = await addUser('accountant');
+    const other = bearer(
+      (await registerBusiness(t, { businessName: 'Other (demo)', email: 'other@example.com' })).accessToken,
+    );
+
+    await match(id, invoiceId, viewer).expect(403);
+    await match(id, invoiceId, other).expect(404);
+    await match(id, invoiceId, accountant).expect(200);
+    await t.http().delete(`/api/bank/transactions/${id}/match`).set(other).expect(404);
+
+    const undone = await t.http().delete(`/api/bank/transactions/${id}/match`).set(owner).expect(200);
+    expect(undone.body).toMatchObject({ balanceDue: 118_000, payments: [] });
+    await t.http().delete(`/api/bank/transactions/${id}/match`).set(owner).expect(409);
+    expect((await t.http().get('/api/bank/transactions/unmatched').set(viewer).expect(200)).body).toHaveLength(1);
+  });
+});

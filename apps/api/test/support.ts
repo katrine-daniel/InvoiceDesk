@@ -58,7 +58,13 @@ import {
   type StoredInvoice,
 } from '../src/invoices/invoice-store';
 import { PDF_TEXT_READER, UnpdfTextReader, type PdfTextReader } from '../src/bills/pdf-text';
-import { BANK_STORE, type BankStore, type SavedImport } from '../src/bank/bank-store';
+import {
+  BANK_STORE,
+  type BankStore,
+  type MatchResult,
+  type SavedImport,
+  type UnmatchResult,
+} from '../src/bank/bank-store';
 import { PAYMENT_STORE, type NewPayment, type PaymentStore } from '../src/payments/payment-store';
 import { PRISMA } from '../src/prisma/prisma.module';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
@@ -525,7 +531,11 @@ export class InMemoryBankStore implements BankStore {
   transactions: (BankTransactionRecord & { businessId: string; fingerprint: string })[] = [];
   private seq = 0;
 
-  constructor(private readonly accounts: InMemoryAccountStore) {}
+  constructor(
+    private readonly accounts: InMemoryAccountStore,
+    private readonly invoices: InMemoryInvoiceStore,
+    private readonly payments: InMemoryPaymentStore,
+  ) {}
 
   async existing(businessId: string, fingerprints: string[]): Promise<Set<string>> {
     const wanted = new Set(fingerprints);
@@ -553,6 +563,7 @@ export class InMemoryBankStore implements BankStore {
         reference: l.reference,
         amount: l.amount,
         fingerprint: l.fingerprint,
+        match: null,
       });
     }
     const summary: BankImportSummary = {
@@ -581,7 +592,52 @@ export class InMemoryBankStore implements BankStore {
           t.businessId === businessId && (!query.from || t.date >= query.from) && (!query.to || t.date <= query.to),
       )
       .sort((a, b) => b.date.localeCompare(a.date))
-      .map(({ businessId: _b, fingerprint: _f, ...t }) => t);
+      .map(({ businessId: _b, fingerprint: _f, ...t }) => structuredClone(t));
+  }
+
+  async listUnmatched(businessId: string): Promise<BankTransactionRecord[]> {
+    return (await this.listTransactions(businessId, {})).filter((t) => t.amount > 0 && !t.match);
+  }
+
+  async match(
+    businessId: string,
+    transactionId: string,
+    invoiceId: string,
+    recordedById: string,
+    check: (invoice: Invoice, line: BankTransactionRecord) => PaymentProblem | null,
+  ): Promise<MatchResult> {
+    const line = this.transactions.find((t) => t.id === transactionId && t.businessId === businessId);
+    if (!line) return { status: 'not_found' };
+    if (line.match) return { status: 'already_matched' };
+    if (line.amount <= 0) return { status: 'money_out' };
+    const result = await this.payments.record(
+      businessId,
+      invoiceId,
+      {
+        date: line.date,
+        amount: line.amount,
+        method: 'bank_transfer',
+        reference: line.reference,
+        notes: `Bank statement: ${line.description}`,
+        recordedById,
+      },
+      (invoice) => check(invoice, line),
+    );
+    if (result.status === 'not_found') return { status: 'invoice_not_found' };
+    if (result.status === 'refused') return result;
+    const number = this.invoices.invoices.get(businessId)!.find((i) => i.id === invoiceId)!.number;
+    line.match = { paymentId: result.paymentId, invoiceId, invoiceNumber: number };
+    return { status: 'matched', paymentId: result.paymentId };
+  }
+
+  async unmatch(businessId: string, transactionId: string): Promise<UnmatchResult> {
+    const line = this.transactions.find((t) => t.id === transactionId && t.businessId === businessId);
+    if (!line) return { status: 'not_found' };
+    if (!line.match) return { status: 'not_matched' };
+    const { invoiceId, paymentId } = line.match;
+    await this.payments.delete(businessId, invoiceId, paymentId);
+    line.match = null;
+    return { status: 'unmatched', invoiceId };
   }
 }
 
@@ -609,7 +665,7 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
   const bills = new InMemoryBillStore();
   const payments = new InMemoryPaymentStore(invoiceStore, store);
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
-  const bank = new InMemoryBankStore(store);
+  const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
   const clock = { now: new Date('2026-12-15T06:00:00Z') };
 
