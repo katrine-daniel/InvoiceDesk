@@ -271,3 +271,24 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - No web page for the upload yet; it comes with matching in step 7b.
 - Only UTF-8 CSV is read; statements exported as `.xls`/`.xlsx` must be saved as CSV first.
 - The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.
+
+## Step 7b — Match bank lines to invoices ✅
+
+**Date:** 2026-12-25
+
+### Built
+
+- Shared `bank-matching.ts`: `suggestMatches` ranks open invoices for a line of money received (invoice number in the description or reference, ignoring case and punctuation but not as the start of a longer number; amount equal to the balance due or a part payment; customer name words; date near the due date). Lines that would overpay, predate the invoice or are money out get no suggestion; at most 3, score 30 or more.
+- DB: `BankTransaction.paymentId` (unique, `SET NULL` when the payment is deleted), migration `20261225000000_bank_matching`.
+- API: `GET /api/bank/transactions/unmatched` (money in with `suggestions[]`), `POST /api/bank/transactions/:id/match` `{ invoiceId }` records a bank transfer payment for the line's date, amount and reference and links it, locking the line and the invoice in one transaction (same payment rules as manual payments; 409 if already matched), `DELETE /api/bank/transactions/:id/match` undoes it. Transactions now carry `match`. An invoice becomes paid only after a person confirms.
+- Web: new **Bank** page (nav): upload a statement CSV, see money received with suggested invoices and confirm a match, undo recent matches.
+
+### Tests
+
+280 tests (266 before): shared 116 (+9 matching rules), API 109 (+3: suggestions without paying, confirm, refusals, undo, business separation, roles; docs path list), web 52 (+2 page helpers), db 3.
+
+### Open issues
+
+- Only suggested invoices can be confirmed on the page; a line no invoice fits is paid by recording the payment on the invoice by hand (it then stays in the unmatched list).
+- The upload on the Bank page imports directly; the API preview is not shown in the web app yet.
+- The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.
