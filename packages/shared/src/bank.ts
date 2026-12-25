@@ -277,6 +277,14 @@ export interface BankTransactionRecord {
   description: string;
   reference: string | null;
   amount: Paise;
+  /** The invoice payment this line was confirmed as, or null while it is unmatched. */
+  match: BankLineMatch | null;
+}
+
+export interface BankLineMatch {
+  paymentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
 }
 
 /** GET /bank/transactions: an optional `from`/`to` date range. */
