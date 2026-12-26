@@ -292,3 +292,22 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - Only suggested invoices can be confirmed on the page; a line no invoice fits is paid by recording the payment on the invoice by hand (it then stays in the unmatched list).
 - The upload on the Bank page imports directly; the API preview is not shown in the web app yet.
 - The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.
+
+## Step 8a — Analytics API ✅
+
+**Date:** 2026-12-26
+
+### Built
+
+- Shared `analytics.ts`: `buildAnalytics` works out revenue (sent invoices by issue date, with GST) and money collected for a period, what is outstanding and overdue today, monthly cash flow (money in = payments by payment date, money out = saved bills by bill date, one row per month), the top 5 overdue customers (grouped by customer, with the oldest days overdue) and the 10 newest activity items (invoice sent, payment received, bill saved). `analyticsQuerySchema` takes `from` and `to` (at most a year) or neither; the default is the 12 months ending today.
+- API: `GET /api/analytics` (new `AnalyticsModule`, documented in Swagger).
+
+### Tests
+
+289 tests (280 before): shared 120 (+4: months across a year end, default range, query rules, grouping and exclusions), API 114 (+5: default period totals, cash flow, top overdue customers, activity order, date range, business separation, bad ranges and sign-in; docs path list), web 52, db 3.
+
+### Open issues
+
+- Activity is derived from invoice, payment and bill dates, not from an audit trail, so items on the same day have no time order.
+- Money out counts only saved bills, not bank lines paid out.
+- The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.

@@ -22,6 +22,7 @@ describe('API docs', () => {
     const res = await t.http().get('/docs-json').expect(200);
     expect(res.body.info.title).toBe('InvoiceDesk API');
     expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/api/analytics',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/auth/me',
