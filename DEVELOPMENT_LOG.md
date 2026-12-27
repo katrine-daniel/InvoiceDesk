@@ -311,3 +311,22 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - Activity is derived from invoice, payment and bill dates, not from an audit trail, so items on the same day have no time order.
 - Money out counts only saved bills, not bank lines paid out.
 - The `npm run build` / `NODE_OPTIONS` and `npm audit` (Prisma `mysql2`) notes from step 6b still apply.
+
+## Step 8b — Dashboard charts and date filters ✅
+
+**Date:** 2026-12-27
+
+### Built
+
+- Web: new `/dashboard` page (first item in the main navigation) on `GET /api/analytics`: totals cards (invoiced, collected, outstanding, overdue), a monthly cash flow bar chart (money in and out, net for the period), top overdue customers as bars linking to their overdue invoices, and recent activity linking to invoices and bills.
+- Date filter: last 3, 6 or 12 months, this financial year (from 1 April) or a custom range, checked with the API's rules (`lib/dashboard.ts`).
+- Charts are plain HTML and CSS (`components/Charts.tsx`), rendered on the server with no new dependency; the cash flow chart scrolls sideways on small screens and has a visually hidden table for screen readers. Layout stacks on mobile and uses a 3-column grid on large screens.
+
+### Tests
+
+298 tests (289 before): web 61 (+9: default and quick periods, financial year, custom range and errors, month labels and bar scaling, chart output and empty states), shared 120, API 114, db 3.
+
+### Open issues
+
+- Not checked in a browser (no browser checks in daily runs); the page needs the API, demo mode shows the "needs the API" notice.
+- The step 8a and 6b open issues still apply.
