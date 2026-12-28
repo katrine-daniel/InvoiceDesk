@@ -330,3 +330,23 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 
 - Not checked in a browser (no browser checks in daily runs); the page needs the API, demo mode shows the "needs the API" notice.
 - The step 8a and 6b open issues still apply.
+
+## Step 9a — Security: rate limiting, headers, error handling, logging ✅
+
+**Date:** 2026-12-28
+
+### Built
+
+- API `configureApp()` (shared by `main.ts` and the tests) adds, with no new dependency: security headers on every response (nosniff, frame deny, no-referrer, HSTS, strict CSP except on `/docs`, no `X-Powered-By`); an in-memory fixed-window rate limit per client IP (300 requests a minute overall, 10 a minute for login, register and refresh; 429 with `Retry-After`); a global exception filter (HTTP errors keep their body, unexpected errors become a 500 with the request id and are only logged with their stack; body-parser errors become a JSON 400).
+- Structured logging: `JsonLogger` writes one JSON line per log entry (replaces Nest's text logger in `main.ts`); every request gets an `X-Request-Id` (a safe incoming one is kept) and one log line with method, path without the query, status and duration.
+- New settings `RATE_LIMIT_ENABLED`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_MAX`, `RATE_LIMIT_AUTH_MAX`, `TRUST_PROXY`, `LOG_LEVEL`, documented in the README.
+
+### Tests
+
+309 tests (298 before): API 125 (+11: headers, request ids, request log lines, JSON 404 and broken-JSON errors, auth and general rate limits, settings checks, exception filter, JSON logger levels), shared 120, web 61, db 3.
+
+### Open issues
+
+- The rate limit lives in memory, so it is per API instance and resets on restart; several instances would need a shared store.
+- Behind a hosting proxy `TRUST_PROXY` must be set, or all clients share one limit.
+- The step 8a and 6b open issues still apply.
