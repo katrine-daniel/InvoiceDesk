@@ -68,22 +68,30 @@ The seed creates the demo owner `owner@printnsign.example` with the password you
 
 #### API environment
 
-| Variable                     | Required | Default                                         | Meaning                                                   |
-| ---------------------------- | -------- | ----------------------------------------------- | --------------------------------------------------------- |
-| `DATABASE_URL`               | yes      |                                                 | PostgreSQL connection string                              |
-| `JWT_SECRET`                 | yes      |                                                 | Random string of 32+ characters that signs access tokens  |
-| `PORT`                       | no       | `4000`                                          | Port to listen on                                         |
-| `WEB_ORIGIN`                 | no       | `http://localhost:3000`                         | Origin allowed by CORS                                    |
-| `ACCESS_TOKEN_TTL_SECONDS`   | no       | `900` (15 minutes)                              | Access token lifetime                                     |
-| `REFRESH_TOKEN_TTL_DAYS`     | no       | `30`                                            | Refresh token lifetime                                    |
-| `BCRYPT_ROUNDS`              | no       | `12`                                            | Password hashing cost (4–15)                              |
-| `REMINDERS_ENABLED`          | no       | `false`                                         | `true` runs the daily reminder and clean-up jobs          |
-| `REMINDER_HOUR`              | no       | `9`                                             | Hour of the day in India (0–23) the daily jobs start      |
-| `SMTP_HOST`                  | no       |                                                 | SMTP server for reminder emails; unset = write to the log |
-| `SMTP_PORT`                  | no       | `587`                                           | SMTP port                                                 |
-| `SMTP_SECURE`                | no       | `false`                                         | `true` for TLS from the start (port 465)                  |
-| `SMTP_USER`, `SMTP_PASSWORD` | no       |                                                 | SMTP sign-in, when the server needs one                   |
-| `MAIL_FROM`                  | no       | `InvoiceDesk <reminders@invoicedesk.localhost>` | Sender of reminder emails                                 |
+| Variable                     | Required | Default                                         | Meaning                                                          |
+| ---------------------------- | -------- | ----------------------------------------------- | ---------------------------------------------------------------- |
+| `DATABASE_URL`               | yes      |                                                 | PostgreSQL connection string                                     |
+| `JWT_SECRET`                 | yes      |                                                 | Random string of 32+ characters that signs access tokens         |
+| `PORT`                       | no       | `4000`                                          | Port to listen on                                                |
+| `WEB_ORIGIN`                 | no       | `http://localhost:3000`                         | Origin allowed by CORS                                           |
+| `ACCESS_TOKEN_TTL_SECONDS`   | no       | `900` (15 minutes)                              | Access token lifetime                                            |
+| `REFRESH_TOKEN_TTL_DAYS`     | no       | `30`                                            | Refresh token lifetime                                           |
+| `BCRYPT_ROUNDS`              | no       | `12`                                            | Password hashing cost (4–15)                                     |
+| `REMINDERS_ENABLED`          | no       | `false`                                         | `true` runs the daily reminder and clean-up jobs                 |
+| `REMINDER_HOUR`              | no       | `9`                                             | Hour of the day in India (0–23) the daily jobs start             |
+| `SMTP_HOST`                  | no       |                                                 | SMTP server for reminder emails; unset = write to the log        |
+| `SMTP_PORT`                  | no       | `587`                                           | SMTP port                                                        |
+| `SMTP_SECURE`                | no       | `false`                                         | `true` for TLS from the start (port 465)                         |
+| `SMTP_USER`, `SMTP_PASSWORD` | no       |                                                 | SMTP sign-in, when the server needs one                          |
+| `MAIL_FROM`                  | no       | `InvoiceDesk <reminders@invoicedesk.localhost>` | Sender of reminder emails                                        |
+| `RATE_LIMIT_ENABLED`         | no       | `true`                                          | `false` turns rate limiting off                                  |
+| `RATE_LIMIT_WINDOW_SECONDS`  | no       | `60`                                            | Length of a rate-limit window                                    |
+| `RATE_LIMIT_MAX`             | no       | `300`                                           | Requests per window per client IP                                |
+| `RATE_LIMIT_AUTH_MAX`        | no       | `10`                                            | Sign-in, sign-up and refresh attempts per window per IP          |
+| `TRUST_PROXY`                | no       |                                                 | Number of proxies in front of the API, so limits use the real IP |
+| `LOG_LEVEL`                  | no       | `log`                                           | Lowest log level: verbose, debug, log, warn, error or fatal      |
+
+The API sets security headers on every response, rate-limits each client IP (in memory, per instance), answers every error as JSON (unexpected errors become a 500 with the request id, the details only go to the log) and logs one JSON line per request with its `X-Request-Id`.
 
 #### Endpoints
 
