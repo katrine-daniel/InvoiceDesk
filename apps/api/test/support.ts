@@ -18,7 +18,7 @@ import {
   type ReminderRecord,
   type SaveBillInput,
 } from '@invoicedesk/shared';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, LoggerService } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -70,6 +70,9 @@ import { PRISMA } from '../src/prisma/prisma.module';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
 import { REMINDER_STORE, type NewReminder, type ReminderStore } from '../src/reminders/reminder-store';
 import { setupSwagger } from '../src/swagger';
+import { configureApp } from '../src/common/configure-app';
+import { JsonLogger } from '../src/common/logging';
+import type { RateLimitConfig } from '../src/common/security';
 
 export const testConfig: AuthConfig = {
   jwtSecret: 'test-secret-that-is-long-enough-for-hs256-0123456789',
@@ -658,7 +661,9 @@ export interface TestApp {
 }
 
 /** The real AppModule (guards, pipes, modules) with the database swapped for in-memory fakes. */
-export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {}): Promise<TestApp> {
+export async function createTestApp(
+  overrides: { pdfReader?: PdfTextReader; rateLimit?: Partial<RateLimitConfig>; logger?: LoggerService } = {},
+): Promise<TestApp> {
   const store = new InMemoryAccountStore();
   const customers = new InMemoryCustomerStore();
   const invoiceStore = new InMemoryInvoiceStore(customers, store);
@@ -696,7 +701,10 @@ export async function createTestApp(overrides: { pdfReader?: PdfTextReader } = {
     .useValue(() => clock.now)
     .compile();
   const app = moduleRef.createNestApplication({ logger: process.env.TEST_LOG ? ['error'] : false });
-  app.setGlobalPrefix('api');
+  configureApp(app, {
+    logger: overrides.logger ?? new JsonLogger('fatal', () => {}),
+    rateLimit: { enabled: false, windowMs: 60_000, max: 300, authMax: 10, ...overrides.rateLimit },
+  });
   setupSwagger(app);
   await app.init();
   return {
