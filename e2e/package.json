@@ -1,0 +1,15 @@
+{
+  "name": "@invoicedesk/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end tests of the InvoiceDesk web app and API in a real browser.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:e2e": "playwright test",
+    "install-browser": "playwright install --with-deps chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

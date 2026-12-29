@@ -26,6 +26,7 @@ packages/shared   Invoice rules, types and request validation shared by the API 
 packages/db       Database schema, migrations and demo seed (Prisma + PostgreSQL)
 apps/api          REST API (NestJS) with Swagger docs at /docs
 apps/web          Web app (Next.js + Tailwind)
+e2e               End-to-end tests of the web app and API in a browser (Playwright)
 scripts           End-to-end check of a running API (used by CI) and a sample bill PDF generator
 ```
 
@@ -202,6 +203,19 @@ API_URL=http://localhost:4000 DEMO_PASSWORD='choose-a-password-1' node scripts/s
 
 It signs in as the demo owner, registers a second business and checks that it sees none of the demo invoices, and checks roles, refresh-token rotation and logout. It then creates a customer and invoices in the database, edits, sends and cancels one, checks search and pages, creates five invoices at once to check that their numbers never clash, uploads, reads, saves, downloads and deletes a PDF bill, records part and full payments (including two at the same moment, of which only one may succeed), and runs the reminders twice to check that each email goes out once. CI runs it against PostgreSQL 17 on a freshly seeded database.
 
+### Run the end-to-end tests
+
+The Playwright tests start the built API and web app on ports 4100 and 3100, register a fresh business for each test in a real browser and walk through the main flows: register, sign out and in, the sign-in redirect, a wrong password, and creating a customer and an invoice, sending it, recording the payment, and finding it on the invoice list, the dashboard and the GST report (with an Excel download). The sign-up and sign-in test also runs at a phone screen size.
+
+```bash
+npm run build
+npm run migrate:deploy -w @invoicedesk/db         # DATABASE_URL must point to a PostgreSQL database
+npm run install-browser -w @invoicedesk/e2e       # once: downloads Chromium
+JWT_SECRET="$(openssl rand -hex 32)" npm run test:e2e
+```
+
+Set `E2E_REUSE_SERVERS=1` to use an API and web app you already started (`E2E_API_PORT`, `E2E_WEB_PORT`). CI runs them against PostgreSQL 17 and keeps the HTML report when a test fails.
+
 ## Roadmap
 
 | Day | Scope                                                                                                                             | State |
@@ -211,10 +225,10 @@ It signs in as the demo owner, registers a second business and checks that it se
 | 3   | Customer and invoice create/edit, line items, invoice numbering, search, filters, pagination                                      | ✅    |
 | 4   | PDF upload and auto-fill of invoice number, vendor, date, GST and amount                                                          | ✅    |
 | 5   | Payments (full and partial), history, email reminders for due and overdue invoices                                                | ✅    |
-| 6   | Monthly GST report (CGST/SGST/IGST) with Excel and PDF export                                                                     |       |
-| 7   | Bank statement CSV import and reconciliation                                                                                      |       |
-| 8   | Dashboard and analytics: cash flow, outstanding, top overdue customers                                                            |       |
-| 9   | Testing and security: end-to-end tests, rate limiting, security headers, logging                                                  |       |
+| 6   | Monthly GST report (CGST/SGST/IGST) with Excel and PDF export                                                                     | ✅    |
+| 7   | Bank statement CSV import and reconciliation                                                                                      | ✅    |
+| 8   | Dashboard and analytics: cash flow, outstanding, top overdue customers                                                            | ✅    |
+| 9   | Testing and security: end-to-end tests, rate limiting, security headers, logging                                                  | ✅    |
 | 10  | Release: deployment guide, demo account, screenshots, v1.0.0                                                                      |       |
 
 ## License
