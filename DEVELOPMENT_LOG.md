@@ -350,3 +350,22 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - The rate limit lives in memory, so it is per API instance and resets on restart; several instances would need a shared store.
 - Behind a hosting proxy `TRUST_PROXY` must be set, or all clients share one limit.
 - The step 8a and 6b open issues still apply.
+
+## Step 9b — Playwright end-to-end tests ✅
+
+**Date:** 2026-12-29
+
+### Built
+
+- New workspace `e2e` (`@invoicedesk/e2e`) with Playwright 1.66.1 and Chromium. Its config starts the built API (rate limiting off) and the web app on ports 4100 and 3100, or reuses running ones with `E2E_REUSE_SERVERS=1`.
+- Tests (each registers its own business, so they need no seed and never share data): register, sign out and sign in again (also at a phone size); a signed-out visit to `/customers` goes to sign in and back; a wrong password shows an error; the main flow — add a customer from the new-invoice form, create a ₹2,360 invoice (CGST + SGST), mark it sent, record the full payment, then find it on the invoice list, the dashboard totals and the GST report, and download the Excel export.
+- New CI job `e2e` runs them against PostgreSQL 17 and uploads the HTML report on failure. Root script `npm run test:e2e`; README section on running them; roadmap rows 6 to 9 marked done.
+
+### Tests
+
+`npm test` unchanged at 309 (API 125, shared 120, web 61, db 3); the e2e package typechecks and lints. The e2e tests themselves were not run locally (no PostgreSQL or browser in this run); their first real run is the CI `e2e` job on main.
+
+### Open issues
+
+- If the first CI run shows a wrong selector or assumption, fix it in the next step.
+- The step 9a, 8a and 6b open issues still apply.
