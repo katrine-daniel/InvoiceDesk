@@ -39,6 +39,15 @@ scripts           End-to-end check of a running API (used by CI) and a sample bi
 - **Dates are calendar dates** (`YYYY-MM-DD`), and "today" is read in Indian time, so an invoice does not turn overdue at 5:30 am.
 - **Vendor bill extraction** works on the text of a PDF: the bill number (`Invoice No`, `Bill #`), the vendor (a `Sold by:` label or the first line), the vendor GSTIN (the first GSTIN that is not the business's own), the bill date (a labelled date, never the due date; day-first as Indian bills write it), the taxable value, CGST, SGST/UTGST, IGST and the total. Anything not found is left empty and listed, and amounts that do not add up are flagged rather than "fixed".
 
+## Documentation
+
+| Guide                                         | What is in it                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| [Architecture](docs/architecture.md)          | How the apps and packages fit together, a request step by step, the data model |
+| [Environment variables](docs/environment.md)  | Every setting of the API, web app, seed and tests, with example files          |
+| [Deploying on free plans](docs/deployment.md) | PostgreSQL on Neon, the API on Render and the web app on Vercel                |
+| [Demo data](docs/demo-data.md)                | The web app's demo mode and the fictional business the seed creates            |
+
 ## Getting started
 
 Requires Node.js 22.12 or later (the API loads the ES-module PDF reader with `require`, which older versions cannot do).
@@ -65,7 +74,7 @@ DEMO_PASSWORD='choose-a-password-1' npm run seed -w @invoicedesk/db   # a fictio
 npm start -w @invoicedesk/api            # http://localhost:4000/api
 ```
 
-The seed creates the demo owner `owner@printnsign.example` with the password you pass in `DEMO_PASSWORD` (none is stored in the repository; without it the demo user cannot sign in).
+The seed creates the demo owner `owner@printnsign.example` with the password you pass in `DEMO_PASSWORD` (none is stored in the repository; without it the demo user cannot sign in). What it contains is described in [docs/demo-data.md](docs/demo-data.md).
 
 #### API environment
 
