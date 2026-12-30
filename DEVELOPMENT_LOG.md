@@ -369,3 +369,25 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 
 - If the first CI run shows a wrong selector or assumption, fix it in the next step.
 - The step 9a, 8a and 6b open issues still apply.
+
+## Step 10a — Release docs: environment, deployment, demo data, architecture ✅
+
+**Date:** 2026-12-30
+
+### Built
+
+- Fixed the first CI failure of the 9b e2e tests: a new business has no customers, so `/invoices/new` offers an "Add customer" link instead of the form's "New customer" button; the test now clicks the right one.
+- `docs/environment.md`: every variable of the API, the web app, the seed, the smoke script and the e2e tests (checked against every `env.*` read in the code), with `apps/api/.env.example` and `apps/web/.env.example`. The README's long API table now points there.
+- `docs/deployment.md`: a free-plan setup — PostgreSQL on Neon, the API on Render (build, migrate, start, health check, `TRUST_PROXY`), the web app on Vercel or a second Render service — with the sleep and reminder caveats of free instances, updating, rollback and a checklist.
+- `docs/demo-data.md`: the web app's demo mode and the seeded demo business, with each invoice and the status it shows.
+- `docs/architecture.md`: Mermaid diagrams of the components, a payment request step by step and the data model, plus the main design rules. README links all four guides.
+
+### Tests
+
+`npm test` unchanged at 309 (API 125, shared 120, web 61, db 3); format, build, lint and typecheck pass. The e2e fix is checked by the CI `e2e` job on main (no PostgreSQL or browser in this run). The deployment guide was written from the code and build scripts, not tried on the services.
+
+### Open issues
+
+- The deployment guide has not been run end to end on Neon, Render and Vercel; the first real deploy may need small corrections.
+- CI's `build, lint, typecheck and test` job still stops at `npm audit` because of the mysql2 advisory in Prisma's CLI (see 6a).
+- The step 9a, 8a and 6b open issues still apply.
