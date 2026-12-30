@@ -4,9 +4,10 @@ import { newUser, register } from './helpers';
 test('create a customer and an invoice, send it, record the payment and see it in the reports', async ({ page }) => {
   await register(page, newUser());
 
-  // New invoice, adding the customer on the way.
+  // New invoice, adding the customer on the way. A new business has no customers yet,
+  // so the page offers "Add customer" in place of the form.
   await page.goto('/invoices/new');
-  await page.getByRole('link', { name: 'New customer' }).click();
+  await page.getByRole('link', { name: 'Add customer' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Sharma Traders');
   await page.getByLabel('State code').fill('27');
   await page.getByRole('button', { name: 'Add customer' }).click();

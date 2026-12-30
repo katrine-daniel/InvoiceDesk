@@ -39,6 +39,15 @@ scripts           End-to-end check of a running API (used by CI) and a sample bi
 - **Dates are calendar dates** (`YYYY-MM-DD`), and "today" is read in Indian time, so an invoice does not turn overdue at 5:30 am.
 - **Vendor bill extraction** works on the text of a PDF: the bill number (`Invoice No`, `Bill #`), the vendor (a `Sold by:` label or the first line), the vendor GSTIN (the first GSTIN that is not the business's own), the bill date (a labelled date, never the due date; day-first as Indian bills write it), the taxable value, CGST, SGST/UTGST, IGST and the total. Anything not found is left empty and listed, and amounts that do not add up are flagged rather than "fixed".
 
+## Documentation
+
+| Guide                                         | What is in it                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| [Architecture](docs/architecture.md)          | How the apps and packages fit together, a request step by step, the data model |
+| [Environment variables](docs/environment.md)  | Every setting of the API, web app, seed and tests, with example files          |
+| [Deploying on free plans](docs/deployment.md) | PostgreSQL on Neon, the API on Render and the web app on Vercel                |
+| [Demo data](docs/demo-data.md)                | The web app's demo mode and the fictional business the seed creates            |
+
 ## Getting started
 
 Requires Node.js 22.12 or later (the API loads the ES-module PDF reader with `require`, which older versions cannot do).
@@ -65,32 +74,11 @@ DEMO_PASSWORD='choose-a-password-1' npm run seed -w @invoicedesk/db   # a fictio
 npm start -w @invoicedesk/api            # http://localhost:4000/api
 ```
 
-The seed creates the demo owner `owner@printnsign.example` with the password you pass in `DEMO_PASSWORD` (none is stored in the repository; without it the demo user cannot sign in).
+The seed creates the demo owner `owner@printnsign.example` with the password you pass in `DEMO_PASSWORD` (none is stored in the repository; without it the demo user cannot sign in). What it contains is described in [docs/demo-data.md](docs/demo-data.md).
 
 #### API environment
 
-| Variable                     | Required | Default                                         | Meaning                                                          |
-| ---------------------------- | -------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| `DATABASE_URL`               | yes      |                                                 | PostgreSQL connection string                                     |
-| `JWT_SECRET`                 | yes      |                                                 | Random string of 32+ characters that signs access tokens         |
-| `PORT`                       | no       | `4000`                                          | Port to listen on                                                |
-| `WEB_ORIGIN`                 | no       | `http://localhost:3000`                         | Origin allowed by CORS                                           |
-| `ACCESS_TOKEN_TTL_SECONDS`   | no       | `900` (15 minutes)                              | Access token lifetime                                            |
-| `REFRESH_TOKEN_TTL_DAYS`     | no       | `30`                                            | Refresh token lifetime                                           |
-| `BCRYPT_ROUNDS`              | no       | `12`                                            | Password hashing cost (4–15)                                     |
-| `REMINDERS_ENABLED`          | no       | `false`                                         | `true` runs the daily reminder and clean-up jobs                 |
-| `REMINDER_HOUR`              | no       | `9`                                             | Hour of the day in India (0–23) the daily jobs start             |
-| `SMTP_HOST`                  | no       |                                                 | SMTP server for reminder emails; unset = write to the log        |
-| `SMTP_PORT`                  | no       | `587`                                           | SMTP port                                                        |
-| `SMTP_SECURE`                | no       | `false`                                         | `true` for TLS from the start (port 465)                         |
-| `SMTP_USER`, `SMTP_PASSWORD` | no       |                                                 | SMTP sign-in, when the server needs one                          |
-| `MAIL_FROM`                  | no       | `InvoiceDesk <reminders@invoicedesk.localhost>` | Sender of reminder emails                                        |
-| `RATE_LIMIT_ENABLED`         | no       | `true`                                          | `false` turns rate limiting off                                  |
-| `RATE_LIMIT_WINDOW_SECONDS`  | no       | `60`                                            | Length of a rate-limit window                                    |
-| `RATE_LIMIT_MAX`             | no       | `300`                                           | Requests per window per client IP                                |
-| `RATE_LIMIT_AUTH_MAX`        | no       | `10`                                            | Sign-in, sign-up and refresh attempts per window per IP          |
-| `TRUST_PROXY`                | no       |                                                 | Number of proxies in front of the API, so limits use the real IP |
-| `LOG_LEVEL`                  | no       | `log`                                           | Lowest log level: verbose, debug, log, warn, error or fatal      |
+`DATABASE_URL` and `JWT_SECRET` are required; everything else (port, CORS origin, token lifetimes, reminders and SMTP, rate limits, proxy, log level) has a default. Every variable of the API, the web app, the seed and the tests is listed in [docs/environment.md](docs/environment.md), with example files in `apps/api/.env.example` and `apps/web/.env.example`.
 
 The API sets security headers on every response, rate-limits each client IP (in memory, per instance), answers every error as JSON (unexpected errors become a 500 with the request id, the details only go to the log) and logs one JSON line per request with its `X-Request-Id`.
 
