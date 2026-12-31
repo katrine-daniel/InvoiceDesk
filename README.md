@@ -165,6 +165,19 @@ Interactive API docs (Swagger UI) are at http://localhost:4000/docs, and the Ope
 - With `REMINDERS_ENABLED=true` the API checks every 10 minutes and runs the daily jobs once a day from `REMINDER_HOUR` (India time): reminders for every business, and removal of expired refresh tokens.
 - Without `SMTP_HOST`, emails are written to the API log, which is the default for local development. Any SMTP server works, including a free test inbox such as [Ethereal](https://ethereal.email) or a local [Mailpit](https://mailpit.axllent.org); no paid service is needed.
 
+#### How the GST report works
+
+- **Output tax** comes from sent invoices dated in the period (by invoice date); drafts and cancelled invoices carry no GST. **Input tax** comes from bills saved in the period (by bill date); bills still waiting for review are left out. The net tax is output minus input, per CGST, SGST and IGST.
+- Sales are also grouped by GST rate, and the `status` filter (for example only `paid`) narrows the sales side.
+- The Excel and PDF files are written by the API itself, with no extra library: a minimal workbook zipped with Node's `zlib`, and plain A4 PDF pages.
+
+#### How bank matching works
+
+- A statement is a CSV of up to 2 MB and 5,000 rows. The header row is found in the first 20 rows (date, description or narration, amount with Cr/Dr, or separate withdrawal and deposit columns, optional reference), and dates are read day first (`05/12/2026`, `05-Dec-2026`) and amounts with lakh grouping, `₹`, brackets or Cr/Dr (`1,25,000.50`, `(500.00)`, `500 Dr`).
+- The preview lists every row error; an import with any invalid row is refused as a whole, so a statement is never half stored. Each line gets a fingerprint, so uploading the same or an overlapping statement skips lines already stored while two genuine identical payments stay two lines.
+- For each line of money received, open invoices are suggested by points: the invoice number in the line, an amount equal to the balance due (or a part of it), the customer's name in the description and a date near the due date. Nothing is matched automatically.
+- Confirming a match records a bank transfer payment with the line's date, amount and reference, with the line and the invoice locked, so a line can only pay one invoice once. Undoing it removes that payment.
+
 #### How sign-in works
 
 - **Passwords** are hashed with bcrypt (cost 12) and must be 8–72 bytes with a letter and a digit. A wrong password and an unknown email get the same answer and take the same time.
