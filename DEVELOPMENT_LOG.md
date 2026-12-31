@@ -391,3 +391,24 @@ The roadmap's day 6 is now split into 6a (report rules and API) and 6b (Excel an
 - The deployment guide has not been run end to end on Neon, Render and Vercel; the first real deploy may need small corrections.
 - CI's `build, lint, typecheck and test` job still stops at `npm audit` because of the mysql2 advisory in Prisma's CLI (see 6a).
 - The step 9a, 8a and 6b open issues still apply.
+
+## Step 10b — README and CHANGELOG final pass ✅
+
+**Date:** 2026-12-31
+
+### Built
+
+- `CHANGELOG.md` (Keep a Changelog): everything planned for 1.0.0 by area, the security measures and the known issues, under `[Unreleased]` because no version is tagged yet.
+- README: the status now says the first release is feature-complete; "What it will do" became "What it does" with every built feature; the roadmap marks day 10 done and lists steps 11 to 15.
+- README: the endpoint table gained the GST report, bank and analytics endpoints (checked against the controllers), and the pages table gained `/dashboard`, `/reports`, `/bank` and `/customers/new`.
+- README: new "How the GST report works" and "How bank matching works" sections, written from the shared rules.
+- Screenshots from the old day 10 scope are left out: this run has no browser.
+
+### Tests
+
+Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
+
+### Open issues
+
+- v1.0.0 is not tagged: waiting for the user's OK (the package versions are still 0.1.0 and Swagger says 0.5.0; both should move to 1.0.0 with the tag).
+- The step 10a open issues still apply.
