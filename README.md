@@ -91,43 +91,54 @@ The API sets security headers on every response, rate-limits each client IP (in 
 
 Everything except health, sign-up, sign-in, refresh and logout needs `Authorization: Bearer <access token>`, and only ever returns the signed-in user's business.
 
-| Endpoint                                       | Who               | Does                                                                                    |
-| ---------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
-| `GET /api/health`                              | anyone            | `{ "status": "ok" }`                                                                    |
-| `POST /api/auth/register`                      | anyone            | Creates a business and its owner; returns `{ user, business, tokens }`                  |
-| `POST /api/auth/login`                         | anyone            | Email and password; returns `{ user, business, tokens }`                                |
-| `POST /api/auth/refresh`                       | anyone            | Swaps a refresh token for a new pair. Each refresh token works once                     |
-| `POST /api/auth/logout`                        | anyone            | Revokes a refresh token                                                                 |
-| `GET /api/auth/me`                             | signed in         | The user and their business                                                             |
-| `GET /api/business`                            | signed in         | Business profile: name, GSTIN, state code                                               |
-| `PATCH /api/business`                          | owner             | Change the business profile                                                             |
-| `GET /api/users`                               | owner             | Everyone who can sign in to the business                                                |
-| `POST /api/users`                              | owner             | Add an owner, accountant or viewer with a first password                                |
-| `GET /api/customers`                           | signed in         | Customers by name, with `search`, `page`, `pageSize` and each one's `invoiceCount`      |
-| `GET /api/customers/:id`                       | signed in         | One customer                                                                            |
-| `POST /api/customers`                          | owner, accountant | Add a customer (name, state code, optional GSTIN, email, phone, address)                |
-| `PATCH /api/customers/:id`                     | owner, accountant | Change a customer; `null` clears an optional field                                      |
-| `DELETE /api/customers/:id`                    | owner, accountant | Delete a customer without invoices (409 otherwise)                                      |
-| `GET /api/invoices`                            | signed in         | Invoices with status, GST totals, balance due and days overdue (see below)              |
-| `GET /api/invoices/summary`                    | signed in         | Outstanding, overdue and collected amounts (in paise) and a count per status            |
-| `GET /api/invoices/:id`                        | signed in         | One invoice with customer, items (each with its tax), payments and totals               |
-| `POST /api/invoices`                           | owner, accountant | Create a draft: `customerId`, `issueDate`, `dueDate`, `notes`, `items[]`                |
-| `PATCH /api/invoices/:id`                      | owner, accountant | Change a draft; `items` replaces every item                                             |
-| `POST /api/invoices/:id/send`                  | owner, accountant | Draft → sent                                                                            |
-| `POST /api/invoices/:id/cancel`                | owner, accountant | Draft or sent → cancelled (not when payments are recorded)                              |
-| `DELETE /api/invoices/:id`                     | owner, accountant | Delete a draft                                                                          |
-| `GET /api/invoices/:id/payments`               | signed in         | Payment history, oldest first, with the balance after each payment                      |
-| `POST /api/invoices/:id/payments`              | owner, accountant | Record a full or part payment: `date`, `amount` (paise), `method`, `reference`, `notes` |
-| `DELETE /api/invoices/:id/payments/:paymentId` | owner             | Remove a payment recorded by mistake                                                    |
-| `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages           |
-| `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                |
-| `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                          |
-| `GET /api/bills`                               | signed in         | Vendor bills, newest first, with `status` (`needs_review`, `saved`), `search`, pages    |
-| `POST /api/bills/upload`                       | owner, accountant | Upload a PDF (multipart field `file`, up to 5 MB); returns the bill and `extraction`    |
-| `GET /api/bills/:id`                           | signed in         | One bill with what extraction found (`missing` fields, `warnings`)                      |
-| `GET /api/bills/:id/document`                  | signed in         | The uploaded PDF                                                                        |
-| `PUT /api/bills/:id`                           | owner, accountant | Save the checked details (amounts in paise); marks the bill `saved`                     |
-| `DELETE /api/bills/:id`                        | owner, accountant | Delete a bill and its PDF                                                               |
+| Endpoint                                       | Who               | Does                                                                                                              |
+| ---------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                              | anyone            | `{ "status": "ok" }`                                                                                              |
+| `POST /api/auth/register`                      | anyone            | Creates a business and its owner; returns `{ user, business, tokens }`                                            |
+| `POST /api/auth/login`                         | anyone            | Email and password; returns `{ user, business, tokens }`                                                          |
+| `POST /api/auth/refresh`                       | anyone            | Swaps a refresh token for a new pair. Each refresh token works once                                               |
+| `POST /api/auth/logout`                        | anyone            | Revokes a refresh token                                                                                           |
+| `GET /api/auth/me`                             | signed in         | The user and their business                                                                                       |
+| `GET /api/business`                            | signed in         | Business profile: name, GSTIN, state code                                                                         |
+| `PATCH /api/business`                          | owner             | Change the business profile                                                                                       |
+| `GET /api/users`                               | owner             | Everyone who can sign in to the business                                                                          |
+| `POST /api/users`                              | owner             | Add an owner, accountant or viewer with a first password                                                          |
+| `GET /api/customers`                           | signed in         | Customers by name, with `search`, `page`, `pageSize` and each one's `invoiceCount`                                |
+| `GET /api/customers/:id`                       | signed in         | One customer                                                                                                      |
+| `POST /api/customers`                          | owner, accountant | Add a customer (name, state code, optional GSTIN, email, phone, address)                                          |
+| `PATCH /api/customers/:id`                     | owner, accountant | Change a customer; `null` clears an optional field                                                                |
+| `DELETE /api/customers/:id`                    | owner, accountant | Delete a customer without invoices (409 otherwise)                                                                |
+| `GET /api/invoices`                            | signed in         | Invoices with status, GST totals, balance due and days overdue (see below)                                        |
+| `GET /api/invoices/summary`                    | signed in         | Outstanding, overdue and collected amounts (in paise) and a count per status                                      |
+| `GET /api/invoices/:id`                        | signed in         | One invoice with customer, items (each with its tax), payments and totals                                         |
+| `POST /api/invoices`                           | owner, accountant | Create a draft: `customerId`, `issueDate`, `dueDate`, `notes`, `items[]`                                          |
+| `PATCH /api/invoices/:id`                      | owner, accountant | Change a draft; `items` replaces every item                                                                       |
+| `POST /api/invoices/:id/send`                  | owner, accountant | Draft → sent                                                                                                      |
+| `POST /api/invoices/:id/cancel`                | owner, accountant | Draft or sent → cancelled (not when payments are recorded)                                                        |
+| `DELETE /api/invoices/:id`                     | owner, accountant | Delete a draft                                                                                                    |
+| `GET /api/invoices/:id/payments`               | signed in         | Payment history, oldest first, with the balance after each payment                                                |
+| `POST /api/invoices/:id/payments`              | owner, accountant | Record a full or part payment: `date`, `amount` (paise), `method`, `reference`, `notes`                           |
+| `DELETE /api/invoices/:id/payments/:paymentId` | owner             | Remove a payment recorded by mistake                                                                              |
+| `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages                                     |
+| `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                                          |
+| `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                                                    |
+| `GET /api/bills`                               | signed in         | Vendor bills, newest first, with `status` (`needs_review`, `saved`), `search`, pages                              |
+| `POST /api/bills/upload`                       | owner, accountant | Upload a PDF (multipart field `file`, up to 5 MB); returns the bill and `extraction`                              |
+| `GET /api/bills/:id`                           | signed in         | One bill with what extraction found (`missing` fields, `warnings`)                                                |
+| `GET /api/bills/:id/document`                  | signed in         | The uploaded PDF                                                                                                  |
+| `PUT /api/bills/:id`                           | owner, accountant | Save the checked details (amounts in paise); marks the bill `saved`                                               |
+| `DELETE /api/bills/:id`                        | owner, accountant | Delete a bill and its PDF                                                                                         |
+| `GET /api/reports/gst`                         | signed in         | GST report: `month=YYYY-MM` or `from`/`to`, optional sales `status`; sales, purchases and net tax                 |
+| `GET /api/reports/gst/xlsx`                    | signed in         | The same report as an Excel workbook (summary, sales and purchases sheets)                                        |
+| `GET /api/reports/gst/pdf`                     | signed in         | The same report as a printable A4 PDF                                                                             |
+| `POST /api/bank/imports/preview`               | owner, accountant | Check a bank statement CSV (multipart `file`) without storing it; row errors and duplicates                       |
+| `POST /api/bank/imports`                       | owner, accountant | Store the new lines of a statement; a file with any invalid row is refused as a whole                             |
+| `GET /api/bank/imports`                        | signed in         | The last 100 statement uploads                                                                                    |
+| `GET /api/bank/transactions`                   | signed in         | Stored bank lines, newest first, optionally `from`/`to`                                                           |
+| `GET /api/bank/transactions/unmatched`         | signed in         | Money received not yet matched, each with suggested invoices and the reasons                                      |
+| `POST /api/bank/transactions/:id/match`        | owner, accountant | `{ invoiceId }`: records a bank transfer payment for the line and links it                                        |
+| `DELETE /api/bank/transactions/:id/match`      | owner, accountant | Undo a match and remove the payment it recorded                                                                   |
+| `GET /api/analytics`                           | signed in         | Dashboard numbers for `from`/`to` (up to a year): revenue, outstanding, overdue, cash flow, top overdue customers |
 
 `GET /api/invoices` takes `status` (`overdue`, `due`, `partially_paid`, `paid`, `draft`, `cancelled`), `search` (invoice number or customer name), `customerId`, `from`/`to` (invoice date), `sort` (`issueDate`, `dueDate`, `number`, `total`), `order` (`asc`/`desc`), `page` and `pageSize` (up to 100), and answers `{ data, page, pageSize, total, totalPages }`. An item is `{ description, quantity, unitPrice, gstRate, discount }` with prices and discounts in paise, up to three decimals of quantity, and GST 0, 5, 12, 18 or 28%. The owner sets the invoice number prefix with `PATCH /api/business { "invoicePrefix": "PNS" }`.
 
@@ -180,11 +191,14 @@ Pages:
 | `/invoices/new`      | New draft: customer, dates, any number of items with discounts, live CGST/SGST or IGST totals                                                                                        |
 | `/invoices/:id`      | The invoice with every item's tax; edit, send, cancel or delete depending on its state; payment history with the running balance, a form to record a payment, and the reminders sent |
 | `/invoices/:id/edit` | Change a draft                                                                                                                                                                       |
-| `/customers`         | Customers with search, invoice counts and pages; add, edit, delete (when no invoices)                                                                                                |
+| `/customers`         | Customers with search, invoice counts and pages; add (`/customers/new`), edit, delete (when no invoices)                                                                             |
 | `/bills`             | Vendor bills with status tabs (needs review, saved), search and pages                                                                                                                |
 | `/bills/upload`      | Upload a PDF bill (checked for type and size before sending)                                                                                                                         |
 | `/bills/:id`         | Review: the extracted details next to the PDF, missing fields marked; correct and save, or delete                                                                                    |
 | `/reminders`         | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                    |
+| `/dashboard`         | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                       |
+| `/reports`           | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                 |
+| `/bank`              | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                      |
 
 Creating and editing needs the API; in demo mode the list, search, filters and pages work on the demo data.
 
