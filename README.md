@@ -2,22 +2,27 @@
 
 Invoice tracking for small businesses in India. Upload bills, see what is paid, due or overdue, remind customers before they are late, and export a GST-ready report for your accountant.
 
-> **Status:** early development. The invoice rules, database, sign-in with roles, customers and invoices (create, edit, send, cancel, search, filter, page) in the API and the web app, and Swagger docs are built and tested. PDF upload comes next. Progress is logged in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+> **Status:** feature-complete for the first release. Sign-in with roles, customers, invoices with GST, PDF bill upload, payments and reminders, the GST report with Excel and PDF export, bank statement matching and the dashboard are built and tested (unit, API-against-PostgreSQL and browser tests). Changes are listed in [CHANGELOG.md](CHANGELOG.md) and progress in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Why
 
 A shop, workshop or agency with a handful of people loses hours every week to invoices: bills arrive as WhatsApp photos, email PDFs and paper, nobody is sure which ones are paid, customers need chasing, and every month someone retypes it all into Excel for GST. InvoiceDesk keeps every invoice in one place and does that bookkeeping for you.
 
-## What it will do
+## What it does
 
-| Feature              | Description                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| Invoice register     | Every invoice with its status: draft, due, partially paid, overdue, paid or cancelled |
-| Upload and auto-fill | Read the invoice number, dates, amounts, GST and party name from a PDF or photo       |
-| Reminders            | Email (and later WhatsApp) reminders before and after the due date                    |
-| GST report           | Monthly Excel/PDF with taxable value, CGST, SGST and IGST                             |
-| Bank reconciliation  | Match payments from a bank statement CSV to open invoices                             |
-| Dashboard            | Outstanding and overdue money, slow payers, monthly cash flow                         |
+| Feature             | Description                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| Invoice register    | Every invoice with its status: draft, due, partially paid, overdue, paid or cancelled             |
+| GST invoices        | Items with discounts and 0–28% GST, split into CGST + SGST or IGST from the customer's state      |
+| Bill upload         | Read the bill number, vendor, GSTIN, date, amounts and GST from a PDF, then check and save        |
+| Payments            | Full and part payments with a running balance; status follows from the payments and the date      |
+| Reminders           | Email reminders before and after the due date, each sent once even if runs overlap                |
+| GST report          | Output tax on sales, input tax on bills and the net tax for any month or range, as Excel or PDF   |
+| Bank reconciliation | Upload a bank statement CSV, get suggested invoices for money received, confirm to record payment |
+| Dashboard           | Invoiced, collected, outstanding and overdue money, monthly cash flow, top overdue customers      |
+| Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
+
+Planned next: customer statements, credit notes, quotations, recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
 
 ## Project layout
 
@@ -217,7 +222,17 @@ Set `E2E_REUSE_SERVERS=1` to use an API and web app you already started (`E2E_AP
 | 7   | Bank statement CSV import and reconciliation                                                                                      | ✅    |
 | 8   | Dashboard and analytics: cash flow, outstanding, top overdue customers                                                            | ✅    |
 | 9   | Testing and security: end-to-end tests, rate limiting, security headers, logging                                                  | ✅    |
-| 10  | Release: deployment guide, demo account, screenshots, v1.0.0                                                                      |       |
+| 10  | Release: environment and deployment guides, demo data, architecture, README and changelog                                         | ✅    |
+
+After the first release:
+
+| Step | Scope                                                                                     |
+| ---- | ----------------------------------------------------------------------------------------- |
+| 11   | Customer statements with PDF, credit notes, quotations that convert to invoices           |
+| 12   | Recurring invoices, a product and service catalogue with HSN/SAC, expenses                |
+| 13   | CSV import of customers and products, CSV/Excel export, global search                     |
+| 14   | Audit log, roles enforced in every screen, business settings (number format, bank on PDF) |
+| 15   | Accessibility pass, performance (indexes, pagination), more end-to-end tests              |
 
 ## License
 
