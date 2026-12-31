@@ -22,6 +22,7 @@ Everything below is planned to ship as **1.0.0**, the first release. No version 
 - Invoice life: draft → sent → cancelled; only drafts can be edited or deleted. Numbers like `INV-0001` per business, never shared even when created at the same moment.
 - Payment status (due, partially paid, paid, overdue) worked out from payments and today's date in India, never stored.
 - Invoice list with search, status tabs, date range, sorting and pages.
+- Customer statements: opening balance, every sent invoice and payment in the period with the running balance, and the closing balance, on a page or as a PDF.
 
 #### Bills
 

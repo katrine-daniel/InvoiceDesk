@@ -20,9 +20,10 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 | GST report          | Output tax on sales, input tax on bills and the net tax for any month or range, as Excel or PDF   |
 | Bank reconciliation | Upload a bank statement CSV, get suggested invoices for money received, confirm to record payment |
 | Dashboard           | Invoiced, collected, outstanding and overdue money, monthly cash flow, top overdue customers      |
+| Customer statements | A ledger per customer with opening and closing balance for any period, as a page or a PDF         |
 | Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
 
-Planned next: customer statements, credit notes, quotations, recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
+Planned next: credit notes, quotations, recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
 
 ## Project layout
 
@@ -108,6 +109,8 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `POST /api/customers`                          | owner, accountant | Add a customer (name, state code, optional GSTIN, email, phone, address)                                          |
 | `PATCH /api/customers/:id`                     | owner, accountant | Change a customer; `null` clears an optional field                                                                |
 | `DELETE /api/customers/:id`                    | owner, accountant | Delete a customer without invoices (409 otherwise)                                                                |
+| `GET /api/customers/:id/statement`             | signed in         | Ledger for `from`/`to` (default: financial year so far): opening balance, invoices and payments, closing balance  |
+| `GET /api/customers/:id/statement/pdf`         | signed in         | The same statement as a printable A4 PDF                                                                          |
 | `GET /api/invoices`                            | signed in         | Invoices with status, GST totals, balance due and days overdue (see below)                                        |
 | `GET /api/invoices/summary`                    | signed in         | Outstanding, overdue and collected amounts (in paise) and a count per status                                      |
 | `GET /api/invoices/:id`                        | signed in         | One invoice with customer, items (each with its tax), payments and totals                                         |
@@ -198,20 +201,21 @@ With `INVOICEDESK_API_URL` set, the dashboard asks you to sign in (`/login`) or 
 
 Pages:
 
-| Page                 | What it does                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/`                  | Summary cards, search by number or customer, invoice-date range, status tabs, paged invoice list                                                                                     |
-| `/invoices/new`      | New draft: customer, dates, any number of items with discounts, live CGST/SGST or IGST totals                                                                                        |
-| `/invoices/:id`      | The invoice with every item's tax; edit, send, cancel or delete depending on its state; payment history with the running balance, a form to record a payment, and the reminders sent |
-| `/invoices/:id/edit` | Change a draft                                                                                                                                                                       |
-| `/customers`         | Customers with search, invoice counts and pages; add (`/customers/new`), edit, delete (when no invoices)                                                                             |
-| `/bills`             | Vendor bills with status tabs (needs review, saved), search and pages                                                                                                                |
-| `/bills/upload`      | Upload a PDF bill (checked for type and size before sending)                                                                                                                         |
-| `/bills/:id`         | Review: the extracted details next to the PDF, missing fields marked; correct and save, or delete                                                                                    |
-| `/reminders`         | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                    |
-| `/dashboard`         | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                       |
-| `/reports`           | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                 |
-| `/bank`              | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                      |
+| Page                       | What it does                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                        | Summary cards, search by number or customer, invoice-date range, status tabs, paged invoice list                                                                                     |
+| `/invoices/new`            | New draft: customer, dates, any number of items with discounts, live CGST/SGST or IGST totals                                                                                        |
+| `/invoices/:id`            | The invoice with every item's tax; edit, send, cancel or delete depending on its state; payment history with the running balance, a form to record a payment, and the reminders sent |
+| `/invoices/:id/edit`       | Change a draft                                                                                                                                                                       |
+| `/customers`               | Customers with search, invoice counts and pages; add (`/customers/new`), edit, delete (when no invoices)                                                                             |
+| `/customers/:id/statement` | The customer's statement for a date range: opening and closing balance, every invoice and payment with the running balance, PDF download                                             |
+| `/bills`                   | Vendor bills with status tabs (needs review, saved), search and pages                                                                                                                |
+| `/bills/upload`            | Upload a PDF bill (checked for type and size before sending)                                                                                                                         |
+| `/bills/:id`               | Review: the extracted details next to the PDF, missing fields marked; correct and save, or delete                                                                                    |
+| `/reminders`               | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                    |
+| `/dashboard`               | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                       |
+| `/reports`                 | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                 |
+| `/bank`                    | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                      |
 
 Creating and editing needs the API; in demo mode the list, search, filters and pages work on the demo data.
 
