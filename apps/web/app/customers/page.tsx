@@ -92,6 +92,9 @@ export default async function CustomersPage({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
+                        <Link href={`/customers/${c.id}/statement`} className={secondaryButton}>
+                          Statement
+                        </Link>
                         <Link href={`/customers/${c.id}/edit`} className={secondaryButton}>
                           Edit
                         </Link>
