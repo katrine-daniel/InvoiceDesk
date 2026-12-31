@@ -90,3 +90,100 @@ export class PdfDocument {
     return Buffer.from(out, 'latin1');
   }
 }
+
+export interface PdfColumn {
+  header: string;
+  width: number;
+  align?: 'right';
+}
+
+export interface PdfTableOptions {
+  footer?: string[];
+  empty?: string;
+}
+
+/**
+ * A report laid out top to bottom on A4 pages: headings, lines of text and tables whose header row repeats
+ * on every new page. Keeps the current position so callers only say what comes next.
+ */
+export class PdfReport {
+  static readonly MARGIN = 40;
+  static readonly ROW = 14;
+
+  readonly doc = new PdfDocument();
+  private y = PAGE_HEIGHT - PdfReport.MARGIN;
+
+  /** Moves down by `points`. */
+  space(points: number): void {
+    this.y -= points;
+  }
+
+  /** A line of text at the left margin, then moves down by `advance`. */
+  line(text: string, { size = 9, bold = false, advance = size + 5 }: TextOptions & { advance?: number } = {}): void {
+    this.ensure(advance);
+    this.doc.text(PdfReport.MARGIN, this.y, text, { size, bold });
+    this.y -= advance;
+  }
+
+  /** Starts a new page when less than `space` is left; `onNewPage` draws what the new page starts with. */
+  private ensure(space: number, onNewPage?: () => void): void {
+    if (this.y - space >= PdfReport.MARGIN) return;
+    this.doc.addPage();
+    this.y = PAGE_HEIGHT - PdfReport.MARGIN;
+    onNewPage?.();
+  }
+
+  private fit(text: string, width: number): string {
+    const max = Math.max(3, Math.floor(width / 4.2));
+    return text.length > max ? `${text.slice(0, max - 3)}...` : text;
+  }
+
+  private row(columns: PdfColumn[], cells: string[], bold = false): void {
+    let x = PdfReport.MARGIN;
+    columns.forEach((c, i) => {
+      const text = cells[i] ?? '';
+      if (c.align === 'right') this.doc.text(x + c.width - 4, this.y, text, { size: 8, bold, align: 'right' });
+      else this.doc.text(x, this.y, this.fit(text, c.width - 4), { size: 8, bold });
+      x += c.width;
+    });
+  }
+
+  /** A titled table; `empty` is shown when there are no rows, `footer` is a bold total row. */
+  table(title: string, columns: PdfColumn[], rows: string[][], options: PdfTableOptions = {}): void {
+    const { footer, empty = 'None in this period.' } = options;
+    const { MARGIN, ROW } = PdfReport;
+    const header = () => {
+      this.row(
+        columns,
+        columns.map((c) => c.header),
+        true,
+      );
+      this.doc.line(MARGIN, this.y - 4, PAGE_WIDTH - MARGIN, this.y - 4);
+      this.y -= ROW + 2;
+    };
+    this.ensure(ROW * 4);
+    this.doc.text(MARGIN, this.y, title, { size: 12, bold: true });
+    this.y -= ROW + 6;
+    header();
+    if (rows.length === 0) {
+      this.doc.text(MARGIN, this.y, empty, { size: 9 });
+      this.y -= ROW;
+    }
+    for (const cells of rows) {
+      this.ensure(ROW, header);
+      this.row(columns, cells);
+      this.y -= ROW;
+    }
+    if (footer) {
+      this.ensure(ROW + 4, header);
+      this.doc.line(MARGIN, this.y + ROW - 4, PAGE_WIDTH - MARGIN, this.y + ROW - 4);
+      this.row(columns, footer, true);
+      this.y -= ROW;
+    }
+    this.y -= ROW;
+  }
+
+  toBuffer(): Buffer {
+    return this.doc.toBuffer();
+  }
+}

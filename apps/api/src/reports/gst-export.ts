@@ -1,5 +1,5 @@
 import type { GstReport, GstSalesStatus, TaxTotals } from '@invoicedesk/shared';
-import { PAGE_HEIGHT, PAGE_WIDTH, PdfDocument } from './pdf';
+import { PdfReport, type PdfColumn } from './pdf';
 import { buildXlsx, type Cell, type Row } from './xlsx';
 
 const humanize = (value: string) => value.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -134,75 +134,10 @@ export function gstReportXlsx(report: GstReport, status?: GstSalesStatus): Buffe
   ]);
 }
 
-interface Column {
-  header: string;
-  width: number;
-  align?: 'right';
-}
-
-const MARGIN = 40;
-const ROW = 14;
-
 /** The report as a printable A4 PDF. */
 export function gstReportPdf(report: GstReport, status?: GstSalesStatus): Buffer {
-  const doc = new PdfDocument();
-  let y = PAGE_HEIGHT - MARGIN;
-
-  const ensure = (space: number, onNewPage?: () => void) => {
-    if (y - space >= MARGIN) return;
-    doc.addPage();
-    y = PAGE_HEIGHT - MARGIN;
-    onNewPage?.();
-  };
-
-  const fit = (text: string, width: number) => {
-    const max = Math.max(3, Math.floor(width / 4.2));
-    return text.length > max ? `${text.slice(0, max - 3)}...` : text;
-  };
-
-  const writeRow = (columns: Column[], cells: string[], bold = false) => {
-    let x = MARGIN;
-    columns.forEach((c, i) => {
-      const text = cells[i] ?? '';
-      if (c.align === 'right') doc.text(x + c.width - 4, y, text, { size: 8, bold, align: 'right' });
-      else doc.text(x, y, fit(text, c.width - 4), { size: 8, bold });
-      x += c.width;
-    });
-  };
-
-  const table = (title: string, columns: Column[], rows: string[][], footer?: string[]) => {
-    const header = () => {
-      writeRow(
-        columns,
-        columns.map((c) => c.header),
-        true,
-      );
-      doc.line(MARGIN, y - 4, PAGE_WIDTH - MARGIN, y - 4);
-      y -= ROW + 2;
-    };
-    ensure(ROW * 4);
-    doc.text(MARGIN, y, title, { size: 12, bold: true });
-    y -= ROW + 6;
-    header();
-    if (rows.length === 0) {
-      doc.text(MARGIN, y, 'None in this period.', { size: 9 });
-      y -= ROW;
-    }
-    for (const row of rows) {
-      ensure(ROW, header);
-      writeRow(columns, row);
-      y -= ROW;
-    }
-    if (footer) {
-      ensure(ROW + 4, header);
-      doc.line(MARGIN, y + ROW - 4, PAGE_WIDTH - MARGIN, y + ROW - 4);
-      writeRow(columns, footer, true);
-      y -= ROW;
-    }
-    y -= ROW;
-  };
-
-  const money = (w: number): Column[] =>
+  const pdf = new PdfReport();
+  const money = (w: number): PdfColumn[] =>
     ['Taxable', 'CGST', 'SGST', 'IGST', 'Total'].map((header) => ({ header, width: w, align: 'right' as const }));
   const amounts = (t: TaxTotals) => [
     rupees(t.taxable),
@@ -212,16 +147,14 @@ export function gstReportPdf(report: GstReport, status?: GstSalesStatus): Buffer
     rupees(t.total),
   ];
 
-  doc.text(MARGIN, y, 'GST report', { size: 18, bold: true });
-  y -= 20;
-  doc.text(MARGIN, y, `Period: ${period(report, status)}`, { size: 10 });
-  y -= 14;
-  doc.text(MARGIN, y, 'Amounts in rupees. Drafts, cancelled invoices and bills waiting for review are left out.', {
+  pdf.line('GST report', { size: 18, bold: true, advance: 20 });
+  pdf.line(`Period: ${period(report, status)}`, { size: 10, advance: 14 });
+  pdf.line('Amounts in rupees. Drafts, cancelled invoices and bills waiting for review are left out.', {
     size: 8,
+    advance: 28,
   });
-  y -= 28;
 
-  table(
+  pdf.table(
     'Summary',
     [{ header: '', width: 165 }, ...money(70)],
     summaryLines(report).map(({ label, totals }) => [
@@ -233,28 +166,28 @@ export function gstReportPdf(report: GstReport, status?: GstSalesStatus): Buffer
       rupees(totals.total),
     ]),
   );
-  table(
+  pdf.table(
     'Sales by GST rate',
     [{ header: 'Rate', width: 95 }, ...money(70).slice(0, 4)],
     report.sales.byRate.map((r) => [`${r.rate}%`, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst)]),
   );
-  const listColumns = (first: string, second: string): Column[] => [
+  const listColumns = (first: string, second: string): PdfColumn[] => [
     { header: first, width: 58 },
     { header: 'Date', width: 52 },
     { header: second, width: 100 },
     ...money(60),
   ];
-  table(
+  pdf.table(
     'Sales (output tax)',
     listColumns('Invoice', 'Customer'),
     report.sales.invoices.map((i) => [i.number, i.date, i.customerName, ...amounts(i)]),
-    ['Total', '', '', ...amounts(report.sales)],
+    { footer: ['Total', '', '', ...amounts(report.sales)] },
   );
-  table(
+  pdf.table(
     'Purchases (input tax)',
     listColumns('Bill', 'Vendor'),
     report.purchases.bills.map((b) => [b.billNumber ?? '-', b.date, b.vendorName ?? '-', ...amounts(b)]),
-    ['Total', '', '', ...amounts(report.purchases)],
+    { footer: ['Total', '', '', ...amounts(report.purchases)] },
   );
-  return doc.toBuffer();
+  return pdf.toBuffer();
 }

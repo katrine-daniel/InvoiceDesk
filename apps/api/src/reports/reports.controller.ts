@@ -1,5 +1,5 @@
 import { GST_SALES_STATUSES, gstReportQuerySchema, type AuthUser, type GstReportQuery } from '@invoicedesk/shared';
-import { Controller, Get, Inject, Query, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Inject, Query, Res, type StreamableFile } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -13,6 +13,7 @@ import {
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { download } from './download';
 import { gstReportFileName, gstReportPdf, gstReportXlsx } from './gst-export';
 import { ReportsService } from './reports.service';
 
@@ -82,9 +83,4 @@ export class ReportsController {
     const report = await this.reports.gst(user.businessId, query);
     return download(res, gstReportPdf(report, query.status), 'application/pdf', gstReportFileName(report, 'pdf'));
   }
-}
-
-function download(res: Response, body: Buffer, type: string, fileName: string): StreamableFile {
-  res.setHeader('Cache-Control', 'private, no-store');
-  return new StreamableFile(body, { type, disposition: `attachment; filename="${fileName}"`, length: body.length });
 }
