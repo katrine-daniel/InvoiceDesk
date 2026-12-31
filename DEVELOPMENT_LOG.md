@@ -412,3 +412,23 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 
 - v1.0.0 is not tagged: waiting for the user's OK (the package versions are still 0.1.0 and Swagger says 0.5.0; both should move to 1.0.0 with the tag).
 - The step 10a open issues still apply.
+
+## Step 11a — Customer statement ✅
+
+**Date:** 2026-12-31
+
+### Built
+
+- Shared `statement.ts`: `buildCustomerStatement` gives the opening balance (sent invoices before the period less payments before it), every invoice and payment in the period with the running balance (an invoice before a payment on the same day, then natural number order) and the closing balance. Drafts and cancelled invoices do not count. `statementQuerySchema` takes `from`/`to` (both or neither, at most two years); `statementRange` defaults to the financial year so far.
+- API: `GET /api/customers/:id/statement` (JSON, with the business name and the customer's GSTIN and address) and `GET /api/customers/:id/statement/pdf` (A4, balances marked Dr/Cr), readable by every role, 404 for another business's customer. The GST PDF's page and table layout moved into a reusable `PdfReport` writer, and the download helper is shared.
+- Web: `/customers/:id/statement` with a date range form, totals cards, the ledger (invoice links, running balance in words: owed, in advance, settled) and a Download PDF button; a "Statement" button on every customer row. The GST report's download route now uses a shared `proxyApiFile` helper.
+- README and CHANGELOG list the new endpoints and page.
+
+### Tests
+
+`npm test` 333 (API 131, shared 129, web 70, db 3): new statement rule tests, API tests for totals, the date range, bad ranges, the PDF and isolation, and web tests for the form and the download helper. Format, build, lint and typecheck pass. The page was not opened in a browser in this run.
+
+### Open issues
+
+- The statement has no e2e test yet (planned with 15c).
+- The step 10b and 10a open issues still apply.
