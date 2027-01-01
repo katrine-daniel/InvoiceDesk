@@ -22,9 +22,10 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 | Dashboard           | Invoiced, collected, outstanding and overdue money, monthly cash flow, top overdue customers      |
 | Customer statements | A ledger per customer with opening and closing balance for any period, as a page or a PDF         |
 | Credit notes        | Take part of a sent invoice back at its GST rates; lowers the balance, the GST report and ledger  |
+| Quotations          | Priced offers with GST and a validity date, as a PDF; accept or decline, then convert to invoice  |
 | Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
 
-Planned next: quotations, recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
+Planned next: recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
 
 ## Project layout
 
@@ -125,6 +126,16 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `DELETE /api/invoices/:id/payments/:paymentId` | owner             | Remove a payment recorded by mistake                                                                              |
 | `GET /api/invoices/:id/credit-notes`           | signed in         | Credit notes of the invoice with the GST on each line, the credited amount and the balance due                    |
 | `POST /api/invoices/:id/credit-notes`          | owner, accountant | Issue a credit note: `date`, `reason`, `items` of `description`, `amount` (paise, before GST) and `gstRate`       |
+| `GET /api/quotations`                          | signed in         | Quotations, newest first, with `status` (draft, sent, expired, accepted, declined, converted), `search`, pages    |
+| `GET /api/quotations/:id`                      | signed in         | One quotation with its customer, items with tax, totals and the invoice it became                                 |
+| `GET /api/quotations/:id/pdf`                  | signed in         | The quotation as a printable A4 PDF                                                                               |
+| `POST /api/quotations`                         | owner, accountant | New draft: `customerId`, `issueDate`, `validUntil`, `notes`, `items` as on an invoice                             |
+| `PATCH /api/quotations/:id`                    | owner, accountant | Change a draft; `items` replaces every item                                                                       |
+| `POST /api/quotations/:id/send`                | owner, accountant | Draft → sent                                                                                                      |
+| `POST /api/quotations/:id/accept`              | owner, accountant | Sent → accepted (not once expired)                                                                                |
+| `POST /api/quotations/:id/decline`             | owner, accountant | Sent → declined                                                                                                   |
+| `POST /api/quotations/:id/convert`             | owner, accountant | Sent or accepted → converted; returns `{ invoiceId }` of a new draft invoice with the same items                  |
+| `DELETE /api/quotations/:id`                   | owner, accountant | Delete a draft                                                                                                    |
 | `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages                                     |
 | `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                                          |
 | `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                                                    |
@@ -160,6 +171,12 @@ Interactive API docs (Swagger UI) are at http://localhost:4000/docs, and the Ope
 - The same file cannot be uploaded twice by one business (SHA-256, 409 with the existing `billId`), and one vendor's bill number can only be saved once.
 - The bill is stored as `needs_review` until a user checks the details and saves it. Totals may differ from taxable value plus GST by up to ₹1 of rounding; CGST and SGST must be equal, and a bill has either IGST or CGST + SGST.
 - PDFs are stored in PostgreSQL (`BillDocument`, apart from the bill rows) and served back with `Content-Type: application/pdf` and `nosniff`. To try it, `node scripts/sample-bill.mjs` writes a fictional bill PDF.
+
+#### How quotations work
+
+- A quotation (`QUO-0001` onwards, numbered per business) has the same items, discounts and GST as an invoice, and a date it is valid until. It is a draft while it can be edited, then sent; a sent quotation shows as **expired** after its last valid day.
+- The customer's answer is recorded as accepted or declined. An expired quotation can be declined but not accepted or converted.
+- **Convert** turns a sent or accepted quotation into a draft invoice with the same customer, items and notes, dated today and due in 15 days; the place of supply is worked out again. It happens in one transaction and only once, so a quotation never makes two invoices.
 
 #### How payments and reminders work
 
@@ -219,6 +236,7 @@ Pages:
 | `/bills/:id`               | Review: the extracted details next to the PDF, missing fields marked; correct and save, or delete                                                                                                                           |
 | `/reminders`               | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                                                           |
 | `/dashboard`               | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                                                              |
+| `/quotations`              | Quotations with status tabs and search; new, edit, and a page per quotation with send, accept, decline, convert to invoice and PDF download                                                                                 |
 | `/reports`                 | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                                                        |
 | `/bank`                    | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                                                             |
 
