@@ -18,6 +18,11 @@ function toUtcMs(date: ISODate): number {
   return Date.UTC(y, m - 1, d);
 }
 
+/** The date `days` after `date` (before it when negative). */
+export function addDays(date: ISODate, days: number): ISODate {
+  return new Date(toUtcMs(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** Whole days from `from` to `to`; negative when `to` is earlier. */
 export function daysBetween(from: ISODate, to: ISODate): number {
   return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);

@@ -1,11 +1,7 @@
-import { todayIn, type Invoice, type InvoiceItem, type ISODate, type Payment } from '@invoicedesk/shared';
+import { addDays, todayIn, type Invoice, type InvoiceItem, type ISODate, type Payment } from '@invoicedesk/shared';
 
-/** Adds days to a YYYY-MM-DD date. */
-export function addDays(date: ISODate, days: number): ISODate {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+/** Adds days to a YYYY-MM-DD date (kept here for the pages that import it with the demo data). */
+export { addDays };
 
 type Row = [
   number: string,

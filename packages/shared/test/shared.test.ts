@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   balanceDue,
   daysBetween,
   daysOverdue,
@@ -43,6 +44,8 @@ describe('dates', () => {
   it('counts whole days across months and years', () => {
     expect(daysBetween('2026-12-25', '2027-01-04')).toBe(10);
     expect(daysBetween('2026-12-04', '2026-12-01')).toBe(-3);
+    expect(addDays('2026-12-25', 10)).toBe('2027-01-04');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
   });
 
   it("reads today's date in India, not in UTC", () => {
