@@ -103,6 +103,45 @@ describe('GST report', () => {
     // Output CGST and SGST are 10,250 each, with no IGST on sales.
     expect(report.netTax).toEqual({ cgst: 8_450, sgst: 8_450, igst: -900, total: 16_000 });
   });
+
+  it('takes credit notes dated in the period off the output tax, whatever the invoice date', () => {
+    const credited = (number: string, issueDate: string, noteDate: string, state: Invoice['state'] = 'sent') =>
+      invoice({
+        number,
+        issueDate,
+        state,
+        credits: [
+          {
+            id: `cn-${number}`,
+            number: `CN-${number}`,
+            date: noteDate,
+            items: [
+              { description: 'Board returned', amount: 50_000, gstRate: 18 },
+              { description: 'Reprint', amount: 10_000, gstRate: 5 },
+            ],
+          },
+        ],
+      });
+    const report = buildGstReport({
+      ...range,
+      invoices: [
+        credited('INV-1', '2026-11-20', '2026-12-02'),
+        credited('INV-2', '2026-12-05', '2027-01-03'),
+        credited('INV-3', '2026-12-06', '2026-12-09', 'cancelled'),
+      ],
+      bills: [],
+    });
+    // Only INV-1's note (issued in November, credited in December) counts: 4,500 + 250 per head.
+    expect(report.credits).toMatchObject({ count: 1, taxable: 60_000, cgst: 4_750, sgst: 4_750, igst: 0 });
+    expect(report.credits.notes[0]).toMatchObject({ number: 'CN-INV-1', invoiceNumber: 'INV-1', total: 69_500 });
+    expect(report.credits.byRate).toEqual([
+      { rate: 5, taxable: 10_000, cgst: 250, sgst: 250, igst: 0 },
+      { rate: 18, taxable: 50_000, cgst: 4_500, sgst: 4_500, igst: 0 },
+    ]);
+    // INV-2 is December's sale: 10,250 per head, less the credit note.
+    expect(report.sales.count).toBe(1);
+    expect(report.netTax).toEqual({ cgst: 5_500, sgst: 5_500, igst: 0, total: 11_000 });
+  });
 });
 
 describe('report periods', () => {
