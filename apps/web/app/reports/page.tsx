@@ -74,6 +74,12 @@ function Report({ report }: { report: GstReport }) {
         </tr>
         <tr>
           <th scope="row" className="px-3 py-2 text-left font-normal">
+            Less credit notes ({report.credits.count})
+          </th>
+          <Amounts totals={report.credits} />
+        </tr>
+        <tr>
+          <th scope="row" className="px-3 py-2 text-left font-normal">
             Input tax ({report.purchases.count} bill{report.purchases.count === 1 ? '' : 's'})
           </th>
           <Amounts totals={report.purchases} />
@@ -112,6 +118,23 @@ function Report({ report }: { report: GstReport }) {
             <td className="px-3 py-2">{i.customerName}</td>
             <td className="px-3 py-2 whitespace-nowrap">{STATUS_LABELS[i.status]}</td>
             <Amounts totals={i} />
+          </tr>
+        ))}
+      </Table>
+
+      <Table caption="Credit notes (output tax taken back)" first={['Credit note', 'Date', 'Invoice', 'Customer']}>
+        {report.credits.notes.length === 0 && <Empty columns={9} text="No credit notes in this period." />}
+        {report.credits.notes.map((n) => (
+          <tr key={n.id}>
+            <td className="px-3 py-2 whitespace-nowrap font-medium">{n.number}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{formatDate(n.date)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">
+              <Link href={`/invoices/${n.invoiceId}`} className="font-medium text-indigo-700 hover:underline">
+                {n.invoiceNumber}
+              </Link>
+            </td>
+            <td className="px-3 py-2">{n.customerName}</td>
+            <Amounts totals={n} />
           </tr>
         ))}
       </Table>
