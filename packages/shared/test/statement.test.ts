@@ -85,6 +85,34 @@ describe('buildCustomerStatement', () => {
     expect(s.closingBalance).toBe(117_000);
   });
 
+  it('lists credit notes as credits between the invoice and its payments, and brings earlier ones forward', () => {
+    const s = build([
+      invoice({
+        number: 'INV-1',
+        issueDate: '2026-11-10',
+        credits: [
+          { number: 'CN-0001', date: '2026-11-15', items: [{ description: 'x', amount: 10_000, gstRate: 18 }] },
+        ],
+      }),
+      invoice({
+        number: 'INV-2',
+        issueDate: '2026-12-05',
+        payments: [{ date: '2026-12-05', amount: 50_000 }],
+        credits: [
+          { number: 'CN-0002', date: '2026-12-05', items: [{ description: 'y', amount: 20_000, gstRate: 18 }] },
+        ],
+      }),
+    ]);
+    expect(s.openingBalance).toBe(118_000 - 11_800);
+    expect(s.entries.map((e) => [e.kind, e.creditNoteNumber, e.credit, e.balance])).toEqual([
+      ['invoice', undefined, 0, 224_200],
+      ['credit_note', 'CN-0002', 23_600, 200_600],
+      ['payment', undefined, 50_000, 150_600],
+    ]);
+    expect(s).toMatchObject({ totalInvoiced: 118_000, totalCredited: 23_600, totalReceived: 50_000 });
+    expect(s.closingBalance).toBe(150_600);
+  });
+
   it('gives an empty ledger with the opening balance carried to the close', () => {
     const s = build([invoice({ number: 'INV-1', issueDate: '2026-10-01' })]);
     expect(s).toMatchObject({ openingBalance: 118_000, entries: [], closingBalance: 118_000 });

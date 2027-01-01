@@ -1,7 +1,8 @@
 'use server';
 
-import type { InvoiceDetail, InvoicePayments } from '@invoicedesk/shared';
+import type { InvoiceCreditNotes, InvoiceDetail, InvoicePayments } from '@invoicedesk/shared';
 import { redirect } from 'next/navigation';
+import { creditNoteFormValues, parseCreditNoteForm } from '../../lib/credit-notes';
 import { invoiceFormValues, parseInvoiceForm, type InvoiceFormValues } from '../../lib/forms';
 import { errorSummary, parsePaymentForm, paymentFormValues } from '../../lib/payments';
 import { callApi, withError } from '../../lib/server';
@@ -70,4 +71,18 @@ export async function deletePaymentAction(form: FormData): Promise<void> {
   });
   if (!result.ok) redirect(withError(page, result.message));
   redirect(`${page}?notice=payment-removed`);
+}
+
+/** Issues a credit note from the form on the invoice page. */
+export async function issueCreditNoteAction(form: FormData): Promise<void> {
+  const id = form.get('id')?.toString() ?? '';
+  const page = `/invoices/${encodeURIComponent(id)}`;
+  const parsed = parseCreditNoteForm(creditNoteFormValues(form));
+  if (!parsed.ok) redirect(withError(page, errorSummary(parsed.errors)));
+  const result = await callApi<InvoiceCreditNotes>(page, `/invoices/${encodeURIComponent(id)}/credit-notes`, {
+    method: 'POST',
+    body: parsed.data,
+  });
+  if (!result.ok) redirect(withError(page, result.errors ? errorSummary(result.errors) : result.message));
+  redirect(`${page}?notice=credit-note-issued`);
 }

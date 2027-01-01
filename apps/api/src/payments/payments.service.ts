@@ -1,4 +1,5 @@
 import {
+  amountCredited,
   balanceDue,
   checkPayment,
   invoiceStatus,
@@ -33,7 +34,12 @@ export class PaymentsService {
     if (!stored || !payments) throw new NotFoundException(NOT_FOUND);
     const { invoice } = stored;
     return {
-      ...paymentHistory(invoice.id, invoiceTotals(invoice.items, invoice.supplyType).total, payments),
+      ...paymentHistory(
+        invoice.id,
+        invoiceTotals(invoice.items, invoice.supplyType).total,
+        payments,
+        amountCredited(invoice),
+      ),
       invoiceNumber: invoice.number,
       status: invoiceStatus(invoice, today),
     };

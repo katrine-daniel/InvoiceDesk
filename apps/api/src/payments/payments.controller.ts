@@ -18,7 +18,8 @@ import { openApiBody } from '../common/openapi';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PaymentsService } from './payments.service';
 
-const HISTORY = '`{ invoiceId, invoiceNumber, status, total, amountPaid, balanceDue, payments[] }`, amounts in paise';
+const HISTORY =
+  '`{ invoiceId, invoiceNumber, status, total, credited, amountPaid, balanceDue, payments[] }`, amounts in paise';
 
 @ApiTags('payments')
 @ApiBearerAuth()

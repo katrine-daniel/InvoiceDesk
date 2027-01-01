@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { isValidISODate } from './dates';
+import { creditNoteTotals } from './credit-notes';
 import { invoiceTotals } from './gst';
 import type { Invoice, ISODate, Paise } from './types';
 
 /**
- * Customer statement: a ledger of what one customer was invoiced and what they paid in a period, with the
+ * Customer statement: a ledger of what one customer was invoiced, credited and paid in a period, with the
  * balance brought forward from before it and the balance at its end. Only sent invoices count: drafts are
  * not owed yet, and a cancelled invoice never had payments and owes nothing.
  */
@@ -40,16 +41,18 @@ export function statementRange(query: StatementQuery, today: ISODate): { from: I
   return { from: `${startYear}-04-01`, to: today };
 }
 
-export type StatementEntryKind = 'invoice' | 'payment';
+export type StatementEntryKind = 'invoice' | 'credit_note' | 'payment';
 
 export interface StatementEntry {
   date: ISODate;
   kind: StatementEntryKind;
   invoiceId: string;
   invoiceNumber: string;
+  /** Set on credit note entries. */
+  creditNoteNumber?: string;
   /** What the customer owes more (an invoice). */
   debit: Paise;
-  /** What the customer paid (a payment). */
+  /** What the customer paid (a payment) or was credited (a credit note). */
   credit: Paise;
   /** What the customer owes after this entry. */
   balance: Paise;
@@ -59,10 +62,11 @@ export interface CustomerStatement {
   from: ISODate;
   to: ISODate;
   customer: { id: string; name: string };
-  /** Owed at the start of `from`: invoices before it less payments before it. */
+  /** Owed at the start of `from`: invoices before it less credit notes and payments before it. */
   openingBalance: Paise;
   entries: StatementEntry[];
   totalInvoiced: Paise;
+  totalCredited: Paise;
   totalReceived: Paise;
   /** Owed at the end of `to`. */
   closingBalance: Paise;
@@ -76,7 +80,7 @@ export interface StatementInput {
   invoices: readonly Invoice[];
 }
 
-const KIND_ORDER: Record<StatementEntryKind, number> = { invoice: 0, payment: 1 };
+const KIND_ORDER: Record<StatementEntryKind, number> = { invoice: 0, credit_note: 1, payment: 2 };
 
 export function buildCustomerStatement({ from, to, customer, invoices }: StatementInput): CustomerStatement {
   let openingBalance = 0;
@@ -90,6 +94,20 @@ export function buildCustomerStatement({ from, to, customer, invoices }: Stateme
     else if (invoice.issueDate <= to)
       rows.push({ ...ref, date: invoice.issueDate, kind: 'invoice', debit: total, credit: 0 });
 
+    for (const note of invoice.credits ?? []) {
+      const amount = creditNoteTotals(note.items, invoice.supplyType).total;
+      if (note.date < from) openingBalance -= amount;
+      else if (note.date <= to)
+        rows.push({
+          ...ref,
+          ...(note.number ? { creditNoteNumber: note.number } : {}),
+          date: note.date,
+          kind: 'credit_note',
+          debit: 0,
+          credit: amount,
+        });
+    }
+
     for (const payment of invoice.payments) {
       if (payment.date < from) openingBalance -= payment.amount;
       else if (payment.date <= to)
@@ -97,7 +115,8 @@ export function buildCustomerStatement({ from, to, customer, invoices }: Stateme
     }
   }
 
-  // By date; on one day an invoice comes before the payments made against it, then by invoice number.
+  // By date; on one day an invoice comes before its credit notes and the payments made against it, then by
+  // invoice number.
   rows.sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -107,13 +126,25 @@ export function buildCustomerStatement({ from, to, customer, invoices }: Stateme
 
   let balance = openingBalance;
   let totalInvoiced = 0;
+  let totalCredited = 0;
   let totalReceived = 0;
   const entries = rows.map((row) => {
     balance += row.debit - row.credit;
     totalInvoiced += row.debit;
-    totalReceived += row.credit;
+    if (row.kind === 'credit_note') totalCredited += row.credit;
+    else totalReceived += row.credit;
     return { ...row, balance };
   });
 
-  return { from, to, customer, openingBalance, entries, totalInvoiced, totalReceived, closingBalance: balance };
+  return {
+    from,
+    to,
+    customer,
+    openingBalance,
+    entries,
+    totalInvoiced,
+    totalCredited,
+    totalReceived,
+    closingBalance: balance,
+  };
 }

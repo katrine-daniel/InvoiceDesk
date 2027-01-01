@@ -39,7 +39,7 @@ function Ledger({ statement }: { statement: CustomerStatement }) {
               Invoiced
             </th>
             <th scope="col" className="px-3 py-2 text-right font-medium">
-              Received
+              Paid / credited
             </th>
             <th scope="col" className="px-3 py-2 text-right font-medium">
               Balance
@@ -58,7 +58,8 @@ function Ledger({ statement }: { statement: CustomerStatement }) {
             <tr key={`${e.kind}-${e.invoiceId}-${i}`}>
               <td className="px-3 py-2 whitespace-nowrap">{formatDate(e.date)}</td>
               <td className="px-3 py-2">
-                {e.kind === 'invoice' ? 'Invoice ' : 'Payment for '}
+                {e.kind === 'invoice' ? 'Invoice ' : e.kind === 'payment' ? 'Payment for ' : ''}
+                {e.kind === 'credit_note' && `Credit note ${e.creditNoteNumber ?? ''} on `}
                 <Link href={`/invoices/${e.invoiceId}`} className="font-medium text-indigo-700 hover:underline">
                   {e.invoiceNumber}
                 </Link>
@@ -71,7 +72,7 @@ function Ledger({ statement }: { statement: CustomerStatement }) {
           {statement.entries.length === 0 && (
             <tr>
               <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
-                No invoices sent or payments received in this period.
+                No invoices sent, credit notes issued or payments received in this period.
               </td>
             </tr>
           )}
@@ -81,7 +82,7 @@ function Ledger({ statement }: { statement: CustomerStatement }) {
             <td className="px-3 py-2 whitespace-nowrap">{formatDate(statement.to)}</td>
             <td className="px-3 py-2">Closing balance</td>
             <td className={amount}>{formatINR(statement.totalInvoiced)}</td>
-            <td className={amount}>{formatINR(statement.totalReceived)}</td>
+            <td className={amount}>{formatINR(statement.totalCredited + statement.totalReceived)}</td>
             <td className={amount}>{balanceText(statement.closingBalance)}</td>
           </tr>
         </tfoot>
@@ -152,9 +153,10 @@ export default async function StatementPage({
       {result && !result.ok && <Notice tone="red">{result.message}</Notice>}
       {statement && (
         <>
-          <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Card label={`Opening on ${formatDate(statement.from)}`} value={balanceText(statement.openingBalance)} />
             <Card label="Invoiced" value={formatINR(statement.totalInvoiced)} />
+            <Card label="Credit notes" value={formatINR(statement.totalCredited)} />
             <Card label="Received" value={formatINR(statement.totalReceived)} />
             <Card label={`Closing on ${formatDate(statement.to)}`} value={balanceText(statement.closingBalance)} />
           </div>

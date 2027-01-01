@@ -1,3 +1,4 @@
+import type { StatementEntry } from '@invoicedesk/shared';
 import { PdfReport, type PdfColumn } from './pdf';
 import { rupees } from './gst-export';
 import type { StatementWithBusiness } from './statement.service';
@@ -17,6 +18,14 @@ export function statementFileName(statement: Pick<StatementWithBusiness, 'custom
 function balance(paise: number): string {
   if (paise === 0) return '0.00';
   return `${rupees(Math.abs(paise))} ${paise > 0 ? 'Dr' : 'Cr'}`;
+}
+
+/** What a ledger line is, in words. */
+function details(e: StatementEntry): string {
+  if (e.kind === 'invoice') return `Invoice ${e.invoiceNumber}`;
+  if (e.kind === 'credit_note')
+    return `Credit note ${e.creditNoteNumber ?? ''} on ${e.invoiceNumber}`.replace('  ', ' ');
+  return `Payment for ${e.invoiceNumber}`;
 }
 
 /** The statement as a printable A4 PDF. */
@@ -49,6 +58,7 @@ export function statementPdf(statement: StatementWithBusiness): Buffer {
     [
       [`Opening balance on ${statement.from}`, balance(statement.openingBalance)],
       ['Invoiced in the period', rupees(statement.totalInvoiced)],
+      ['Credit notes in the period', rupees(statement.totalCredited)],
       ['Received in the period', rupees(statement.totalReceived)],
       [`Closing balance on ${statement.to}`, balance(statement.closingBalance)],
     ],
@@ -58,7 +68,7 @@ export function statementPdf(statement: StatementWithBusiness): Buffer {
     { header: 'Date', width: 65 },
     { header: 'Details', width: 160 },
     { header: 'Invoiced', width: 95, align: 'right' },
-    { header: 'Received', width: 95, align: 'right' },
+    { header: 'Paid / credited', width: 95, align: 'right' },
     { header: 'Balance', width: 100, align: 'right' },
   ];
   pdf.table(
@@ -68,7 +78,7 @@ export function statementPdf(statement: StatementWithBusiness): Buffer {
       [statement.from, 'Opening balance', '', '', balance(statement.openingBalance)],
       ...statement.entries.map((e) => [
         e.date,
-        e.kind === 'invoice' ? `Invoice ${e.invoiceNumber}` : `Payment for ${e.invoiceNumber}`,
+        details(e),
         e.debit ? rupees(e.debit) : '',
         e.credit ? rupees(e.credit) : '',
         balance(e.balance),
@@ -79,7 +89,7 @@ export function statementPdf(statement: StatementWithBusiness): Buffer {
         statement.to,
         'Closing balance',
         rupees(statement.totalInvoiced),
-        rupees(statement.totalReceived),
+        rupees(statement.totalCredited + statement.totalReceived),
         balance(statement.closingBalance),
       ],
     },

@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { isValidISODate } from './dates';
+import { creditLineTax, creditNoteTotals } from './credit-notes';
 import { invoiceTotals, lineTax } from './gst';
 import { invoiceStatus } from './status';
 import type { BillRecord } from './bills';
 import type { GstRate, Invoice, InvoiceStatus, ISODate, Paise } from './types';
 
 /**
- * Monthly GST report: output tax on sales (sent invoices), input tax on purchases (saved bills) and the
- * difference. Drafts and cancelled invoices carry no GST, and bills still waiting for review are left out.
+ * Monthly GST report: output tax on sales (sent invoices), less the credit notes dated in the period, input
+ * tax on purchases (saved bills) and the difference. Drafts and cancelled invoices carry no GST, and bills
+ * still waiting for review are left out.
  */
 
 /** Payment statuses a sales filter can pick; drafts and cancelled invoices are never in the report. */
@@ -31,6 +33,16 @@ export interface GstSalesRow extends TaxTotals {
   status: InvoiceStatus;
 }
 
+export interface GstCreditRow extends TaxTotals {
+  id: string;
+  number: string;
+  date: ISODate;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerName: string;
+  supplyType: Invoice['supplyType'];
+}
+
 export interface GstPurchaseRow extends TaxTotals {
   id: string;
   billNumber: string | null;
@@ -47,8 +59,13 @@ export interface GstReport {
   from: ISODate;
   to: ISODate;
   sales: TaxTotals & { count: number; byRate: GstRateRow[]; invoices: GstSalesRow[] };
+  /** Credit notes dated in the period (of any invoice date): they take output tax back. */
+  credits: TaxTotals & { count: number; byRate: GstRateRow[]; notes: GstCreditRow[] };
   purchases: TaxTotals & { count: number; bills: GstPurchaseRow[] };
-  /** Output tax minus input tax credit, per head. Negative means more credit than tax this period. */
+  /**
+   * Output tax less credit notes, minus input tax credit, per head. Negative means more credit than tax this
+   * period.
+   */
   netTax: Omit<TaxTotals, 'taxable'>;
 }
 
@@ -152,6 +169,42 @@ export function buildGstReport({ from, to, today, invoices, bills, status }: Gst
   }
   salesRows.sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
 
+  // A credit note counts in the period it is dated in, whenever its invoice was issued.
+  const creditRows: GstCreditRow[] = [];
+  const creditByRate = new Map<GstRate, GstRateRow>();
+  for (const invoice of invoices) {
+    if (invoice.state !== 'sent' || !invoice.credits?.length) continue;
+    if (status && invoiceStatus(invoice, today) !== status) continue;
+    for (const note of invoice.credits) {
+      if (!inRange(note.date)) continue;
+      const t = creditNoteTotals(note.items, invoice.supplyType);
+      creditRows.push({
+        id: note.id ?? '',
+        number: note.number ?? '',
+        date: note.date,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.number,
+        customerName: invoice.customerName,
+        supplyType: invoice.supplyType,
+        taxable: t.taxable,
+        cgst: t.cgst,
+        sgst: t.sgst,
+        igst: t.igst,
+        total: t.total,
+      });
+      for (const item of note.items) {
+        const line = creditLineTax(item, invoice.supplyType);
+        const row = creditByRate.get(item.gstRate) ?? { rate: item.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
+        row.taxable += line.taxable;
+        row.cgst += line.cgst;
+        row.sgst += line.sgst;
+        row.igst += line.igst;
+        creditByRate.set(item.gstRate, row);
+      }
+    }
+  }
+  creditRows.sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
+
   const purchaseRows: GstPurchaseRow[] = bills
     .filter((b) => b.status === 'saved' && inRange(b.billDate))
     .map((b) => ({
@@ -169,10 +222,11 @@ export function buildGstReport({ from, to, today, invoices, bills, status }: Gst
     .sort((a, b) => a.date.localeCompare(b.date) || (a.billNumber ?? '').localeCompare(b.billNumber ?? ''));
 
   const sales = salesRows.reduce<TaxTotals>(add, ZERO);
+  const credits = creditRows.reduce<TaxTotals>(add, ZERO);
   const purchases = purchaseRows.reduce<TaxTotals>(add, ZERO);
-  const cgst = sales.cgst - purchases.cgst;
-  const sgst = sales.sgst - purchases.sgst;
-  const igst = sales.igst - purchases.igst;
+  const cgst = sales.cgst - credits.cgst - purchases.cgst;
+  const sgst = sales.sgst - credits.sgst - purchases.sgst;
+  const igst = sales.igst - credits.igst - purchases.igst;
   return {
     from,
     to,
@@ -181,6 +235,12 @@ export function buildGstReport({ from, to, today, invoices, bills, status }: Gst
       count: salesRows.length,
       byRate: [...byRate.values()].sort((a, b) => a.rate - b.rate),
       invoices: salesRows,
+    },
+    credits: {
+      ...pick(credits),
+      count: creditRows.length,
+      byRate: [...creditByRate.values()].sort((a, b) => a.rate - b.rate),
+      notes: creditRows,
     },
     purchases: { ...pick(purchases), count: purchaseRows.length, bills: purchaseRows },
     netTax: { cgst, sgst, igst, total: cgst + sgst + igst },

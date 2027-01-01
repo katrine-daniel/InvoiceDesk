@@ -265,6 +265,8 @@ export interface InvoiceDetail extends InvoiceView {
   items: InvoiceItemView[];
   payments: Payment[];
   amountPaid: Paise;
+  /** Taken off the total by credit notes, GST included. */
+  credited: Paise;
 }
 
 /** The items of an invoice with each one's tax, numbered from 1. */
