@@ -2,6 +2,7 @@ import {
   canDo,
   formatINR,
   todayIn,
+  type InvoiceCreditNotes,
   type InvoiceDetail,
   type InvoicePayments,
   type Page,
@@ -10,10 +11,12 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { CreditNotesSection } from '../../../components/CreditNotes';
 import { PaymentsSection, RemindersTable } from '../../../components/Payments';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { dangerButton, primaryButton, secondaryButton } from '../../../components/styles';
 import { AppHeader, NeedsApi, Notice } from '../../../components/ui';
+import { invoiceRates } from '../../../lib/credit-notes';
 import { formatDate } from '../../../lib/format';
 import { apiUrl, callApi } from '../../../lib/server';
 import { invoiceAction } from '../actions';
@@ -42,12 +45,13 @@ export default async function InvoicePage({
   }
   const inv = result.data;
   const here = `/invoices/${encodeURIComponent(id)}`;
-  // Payments and reminders only exist for invoices that were sent.
-  const [payments, reminders] =
+  // Payments, credit notes and reminders only exist for invoices that were sent.
+  const [payments, creditNotes, reminders] =
     inv.state === 'draft'
-      ? [null, null]
+      ? [null, null, null]
       : await Promise.all([
           callApi<InvoicePayments>(here, `/invoices/${encodeURIComponent(id)}/payments`),
+          callApi<InvoiceCreditNotes>(here, `/invoices/${encodeURIComponent(id)}/credit-notes`),
           callApi<Page<ReminderRecord>>(here, `/reminders?invoiceId=${encodeURIComponent(id)}&pageSize=50`),
         ]);
   const action = (name: 'send' | 'cancel' | 'delete', label: string, style: string) => (
@@ -74,7 +78,10 @@ export default async function InvoicePage({
               </Link>
             )}
             {canDo('send', inv.state) && action('send', 'Mark as sent', primaryButton)}
-            {canDo('cancel', inv.state) && inv.amountPaid === 0 && action('cancel', 'Cancel invoice', dangerButton)}
+            {canDo('cancel', inv.state) &&
+              inv.amountPaid === 0 &&
+              inv.credited === 0 &&
+              action('cancel', 'Cancel invoice', dangerButton)}
             {canDo('delete', inv.state) && action('delete', 'Delete draft', dangerButton)}
           </>
         }
@@ -169,6 +176,7 @@ export default async function InvoicePage({
           </div>
           {inv.state === 'sent' && (
             <>
+              {inv.credited > 0 && <Amount label="Credit notes" value={-inv.credited} />}
               <Amount label="Paid" value={inv.amountPaid} />
               <div className="flex justify-between font-semibold">
                 <dt>Balance due</dt>
@@ -182,6 +190,18 @@ export default async function InvoicePage({
       {payments && !payments.ok && <Notice tone="red">Payments could not be loaded: {payments.message}</Notice>}
       {payments?.ok && (inv.state === 'sent' || payments.data.payments.length > 0) && (
         <PaymentsSection invoiceId={inv.id} issueDate={inv.issueDate} history={payments.data} today={todayIn()} />
+      )}
+      {creditNotes && !creditNotes.ok && (
+        <Notice tone="red">Credit notes could not be loaded: {creditNotes.message}</Notice>
+      )}
+      {creditNotes?.ok && (inv.state === 'sent' || creditNotes.data.creditNotes.length > 0) && (
+        <CreditNotesSection
+          invoiceId={inv.id}
+          issueDate={inv.issueDate}
+          data={creditNotes.data}
+          rates={invoiceRates(inv.items)}
+          today={todayIn()}
+        />
       )}
       {reminders?.ok && inv.state === 'sent' && (
         <section aria-labelledby="reminders-heading" className="mt-8">
@@ -204,6 +224,7 @@ export default async function InvoicePage({
 const NOTICES: Record<string, string> = {
   'payment-recorded': 'Payment recorded.',
   'payment-removed': 'Payment removed.',
+  'credit-note-issued': 'Credit note issued. The balance due and the GST report now include it.',
 };
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
