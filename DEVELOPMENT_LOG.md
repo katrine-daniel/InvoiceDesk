@@ -432,3 +432,26 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 
 - The statement has no e2e test yet (planned with 15c).
 - The step 10b and 10a open issues still apply.
+
+## Step 11b — Credit notes ✅
+
+**Date:** 2027-01-01
+
+### Built
+
+- Shared `credit-notes.ts`: credit notes numbered `CN-0001` onwards per business; each line is a taxable amount at a GST rate with tax worked out like an invoice item. `checkCreditNote` allows only sent invoices with money owed, dates between the invoice date and today, rates that are on the invoice, no more per rate than the invoice's taxable value at that rate (earlier notes included) and no more than the balance due. `balanceDue`, the payment status, payment history, the dashboard summary, the GST report (credit notes dated in the period, listed apart from sales and taken off the net tax) and the customer statement (a `credit_note` entry and `totalCredited`) all count them.
+- Database: `CreditNote` and `CreditNoteItem` tables and `Business.nextCreditNoteNumber` (migration `20270101000000_credit_notes`); `invoiceDetails` loads credit notes with every invoice.
+- API: `GET/POST /api/invoices/:id/credit-notes` (issue: owner or accountant), checked and inserted under the same invoice row lock as payments; invoice details and payment history return `credited`; an invoice with credit notes cannot be cancelled. The GST Excel export has a "Credit notes" sheet, the GST and statement PDFs list them.
+- Web: a credit notes section on the invoice page (list and a one-line form limited to the invoice's rates), the credited amount in the totals, credit notes in the GST report page and the statement page.
+- Fixed the invoice lifecycle API test, which failed once its fixed due date (2026-12-31) had passed.
+
+### Tests
+
+`npm test` 361 (API 139, shared 143, web 75, db 4): credit note rules, GST report and statement with credit notes, mapping, API tests for issuing, limits, settling, cancelling, roles and isolation, export tests, and web tests for the form and the section. Format, build, lint and typecheck pass. The migration was generated with `prisma migrate diff` and not run against a database in this run; the pages were not opened in a browser.
+
+### Open issues
+
+- The web form issues one line per credit note (the API takes up to 20); there is no credit note PDF yet.
+- A fully credited invoice with no payment shows as "paid" (settled).
+- Credit notes have no e2e test yet (planned with 15c).
+- The step 10b and 10a open issues still apply.
