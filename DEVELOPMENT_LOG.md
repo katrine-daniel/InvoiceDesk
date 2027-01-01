@@ -455,3 +455,25 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 - A fully credited invoice with no payment shows as "paid" (settled).
 - Credit notes have no e2e test yet (planned with 15c).
 - The step 10b and 10a open issues still apply.
+
+## Step 11c — Quotations ✅
+
+**Date:** 2027-01-01
+
+### Built
+
+- Shared `quotations.ts`: quotations numbered `QUO-0001` onwards per business, states draft → sent → accepted / declined → converted, an `expired` status for a sent quotation past `validUntil`, `quotationActionProblem` for what each state allows (an expired quotation can only be declined), request schemas reusing the invoice item rules, list filtering and views. `addDays` moved into the shared date helpers.
+- Database: `Quotation` and `QuotationItem` tables, `Business.nextQuotationNumber`, and a unique `invoiceId` link to the invoice a quotation became (migration `20270101010000_quotations`).
+- API: `/api/quotations` list, get, create, edit, delete (drafts), send, accept, decline, `convert` (a draft invoice with the same customer, items and notes, dated today and due in 15 days, created in the same transaction that marks the quotation converted, so it happens once) and an A4 PDF. The invoice store's numbering moved into `insertDraftInvoice` so it runs inside the conversion's transaction.
+- Web: `/quotations` (status tabs, search, pages), new and edit pages reusing the invoice form with "Quotation date" and "Valid until", a detail page with the allowed actions, PDF download and a link to the converted invoice, and a Quotations link in the navigation.
+
+### Tests
+
+`npm test` 382 (API 147, shared 151, web 79, db 5): quotation rules, mapping, API tests for numbering, GST, editing, the state flow, expiry, one-time conversion, the list, the PDF, roles and isolation, and web tests for the form rules and the list. Format, build, lint and typecheck pass. The migration was generated with `prisma migrate diff` and not run against a database in this run; the pages were not opened in a browser.
+
+### Open issues
+
+- Deleting the draft invoice made from a quotation clears the link but leaves the quotation marked converted.
+- Quotations are not emailed to customers; "sent" is recorded by hand.
+- Quotations have no e2e test yet (planned with 15c).
+- The step 11b, 10b and 10a open issues still apply.
