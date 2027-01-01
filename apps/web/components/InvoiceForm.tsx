@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import { saveInvoiceAction, type InvoiceFormState } from '../app/invoices/actions';
+import { saveQuotationAction } from '../app/quotations/actions';
 import { EMPTY_ITEM, type InvoiceFormValues, type ItemRow } from '../lib/forms';
 import { dangerButton, inputClass, primaryButton, secondaryButton } from './styles';
 
@@ -35,19 +36,35 @@ function previewItem(row: ItemRow): Partial<InvoiceItem> {
   };
 }
 
+/** Labels and links that differ between an invoice and a quotation; the items and totals are the same. */
+const KINDS = {
+  invoice: { date: 'Invoice date', end: 'Due date', list: '/', base: '/invoices', save: saveInvoiceAction },
+  quotation: {
+    date: 'Quotation date',
+    end: 'Valid until',
+    list: '/quotations',
+    base: '/quotations',
+    save: saveQuotationAction,
+  },
+} as const;
+
 export function InvoiceForm({
   id,
   initial,
   customers,
   businessStateCode,
+  kind = 'invoice',
 }: {
   /** Set when editing a draft. */
   id?: string;
   initial: InvoiceFormValues;
   customers: CustomerRecord[];
   businessStateCode: string;
+  /** A quotation uses the same form: `dueDate` is then the date it is valid until. */
+  kind?: keyof typeof KINDS;
 }) {
-  const [state, action, pending] = useActionState<InvoiceFormState, FormData>(saveInvoiceAction, {});
+  const labels = KINDS[kind];
+  const [state, action, pending] = useActionState<InvoiceFormState, FormData>(labels.save, {});
   const values = state.values ?? initial;
   const [customerId, setCustomerId] = useState(values.customerId);
   const [rows, setRows] = useState<ItemRow[]>(values.items.length > 0 ? values.items : [EMPTY_ITEM]);
@@ -101,7 +118,10 @@ export function InvoiceForm({
                 </option>
               ))}
             </select>
-            <Link href="/customers/new?returnTo=/invoices/new" className={`${secondaryButton} mt-1 whitespace-nowrap`}>
+            <Link
+              href={`/customers/new?returnTo=${labels.base}/new`}
+              className={`${secondaryButton} mt-1 whitespace-nowrap`}
+            >
               New customer
             </Link>
           </div>
@@ -114,7 +134,7 @@ export function InvoiceForm({
         </div>
         <div>
           <label htmlFor="issueDate" className="block text-sm font-medium text-slate-700">
-            Invoice date
+            {labels.date}
           </label>
           <input
             id="issueDate"
@@ -128,7 +148,7 @@ export function InvoiceForm({
         </div>
         <div>
           <label htmlFor="dueDate" className="block text-sm font-medium text-slate-700">
-            Due date
+            {labels.end}
           </label>
           <input
             id="dueDate"
@@ -288,7 +308,7 @@ export function InvoiceForm({
         <button type="submit" disabled={pending} className={primaryButton}>
           {pending ? 'Saving…' : id ? 'Save changes' : 'Save draft'}
         </button>
-        <Link href={id ? `/invoices/${id}` : '/'} className={secondaryButton}>
+        <Link href={id ? `${labels.base}/${id}` : labels.list} className={secondaryButton}>
           Cancel
         </Link>
       </div>

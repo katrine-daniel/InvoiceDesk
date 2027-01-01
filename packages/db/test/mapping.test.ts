@@ -1,7 +1,7 @@
 import { balanceDue, invoiceStatus, invoiceTotals } from '@invoicedesk/shared';
 import { Prisma } from '../src/generated/prisma/client';
 import { describe, expect, it } from 'vitest';
-import { fromISODate, toCoreInvoice, toISODate, type InvoiceWithDetails } from '../src/mapping';
+import { fromISODate, toCoreInvoice, toCoreQuotation, toISODate, type InvoiceWithDetails } from '../src/mapping';
 
 function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
   return {
@@ -106,5 +106,39 @@ describe('toCoreInvoice', () => {
       ],
     });
     expect(() => toCoreInvoice(bad)).toThrow(/15%/);
+  });
+});
+
+describe('toCoreQuotation', () => {
+  it('maps dates, items in printed order and the converted invoice', () => {
+    const q = toCoreQuotation({
+      id: 'q_1',
+      businessId: 'biz_1',
+      customerId: 'cus_1',
+      number: 'QUO-0001',
+      issueDate: fromISODate('2026-12-01'),
+      validUntil: fromISODate('2026-12-31'),
+      supplyType: 'inter_state',
+      state: 'converted',
+      notes: null,
+      invoiceId: 'inv_9',
+      createdAt: new Date('2026-12-01T05:00:00Z'),
+      updatedAt: new Date('2026-12-01T05:00:00Z'),
+      customer: { name: 'Gupta Hardware' },
+      items: [
+        { position: 2, description: 'B', quantity: new Prisma.Decimal('2.5'), unitPrice: 100, gstRate: 5, discount: 0 },
+        { position: 1, description: 'A', quantity: new Prisma.Decimal('1'), unitPrice: 200, gstRate: 18, discount: 10 },
+      ],
+    });
+    expect(q).toMatchObject({
+      validUntil: '2026-12-31',
+      state: 'converted',
+      invoiceId: 'inv_9',
+      customerName: 'Gupta Hardware',
+    });
+    expect(q.items.map((i) => [i.description, i.quantity])).toEqual([
+      ['A', 1],
+      ['B', 2.5],
+    ]);
   });
 });

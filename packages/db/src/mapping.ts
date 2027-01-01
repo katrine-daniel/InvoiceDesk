@@ -1,4 +1,9 @@
-import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/shared';
+import {
+  GST_RATES,
+  type GstRate,
+  type Invoice as CoreInvoice,
+  type Quotation as CoreQuotation,
+} from '@invoicedesk/shared';
 import type {
   CreditNote,
   CreditNoteItem,
@@ -7,6 +12,8 @@ import type {
   InvoiceItem,
   Payment,
   Prisma,
+  Quotation,
+  QuotationItem,
 } from './generated/prisma/client';
 
 /** An invoice row loaded with everything @invoicedesk/shared needs. */
@@ -75,5 +82,41 @@ export function toCoreInvoice(row: InvoiceWithDetails): CoreInvoice {
         .sort((a, b) => a.position - b.position)
         .map((item) => ({ description: item.description, amount: item.amount, gstRate: toGstRate(item.gstRate) })),
     })),
+  };
+}
+
+/** A quotation row loaded with what `toCoreQuotation` needs. */
+export type QuotationWithDetails = Quotation & {
+  customer: Pick<Customer, 'name'>;
+  items: Pick<QuotationItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate' | 'discount'>[];
+};
+
+/** The `include` that loads a quotation in the shape `toCoreQuotation` expects. */
+export const quotationDetails = {
+  customer: { select: { name: true } },
+  items: { orderBy: { position: 'asc' } },
+} satisfies Prisma.QuotationInclude;
+
+/** Converts a database quotation into the plain shape used by the quotation rules. */
+export function toCoreQuotation(row: QuotationWithDetails): CoreQuotation {
+  return {
+    id: row.id,
+    number: row.number,
+    customerId: row.customerId,
+    customerName: row.customer.name,
+    issueDate: toISODate(row.issueDate),
+    validUntil: toISODate(row.validUntil),
+    supplyType: row.supplyType,
+    state: row.state,
+    items: [...row.items]
+      .sort((a, b) => a.position - b.position)
+      .map((item) => ({
+        description: item.description,
+        quantity: item.quantity.toNumber(),
+        unitPrice: item.unitPrice,
+        gstRate: toGstRate(item.gstRate),
+        discount: item.discount,
+      })),
+    invoiceId: row.invoiceId,
   };
 }
