@@ -23,6 +23,7 @@ Everything below is planned to ship as **1.0.0**, the first release. No version 
 - Payment status (due, partially paid, paid, overdue) worked out from payments and today's date in India, never stored.
 - Invoice list with search, status tabs, date range, sorting and pages.
 - Customer statements: opening balance, every sent invoice and payment in the period with the running balance, and the closing balance, on a page or as a PDF.
+- Credit notes against sent invoices (`CN-0001` onwards): lines at the invoice's GST rates, limited per rate and by the balance due, issued under the invoice lock. They lower the balance due, appear in the customer statement and take output tax back in the GST report and its exports. An invoice with credit notes cannot be cancelled.
 
 #### Bills
 
