@@ -145,6 +145,21 @@ describe('issuing credit notes', () => {
       .expect(200);
     expect(statement.body).toMatchObject({ totalCredited: 11_800, closingBalance: 170_500 - 11_800 });
     expect(statement.body.entries.map((e: { kind: string }) => e.kind)).toEqual(['invoice', 'credit_note']);
+
+    const pdf = await t
+      .http()
+      .get(`/api/customers/${invoice.body.customer.id}/statement/pdf?from=${day(-30)}&to=${day(0)}`)
+      .set(owner)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const text = (pdf.body as Buffer).toString('latin1');
+    expect(text).toContain('(Credit note CN-0001 on INV-0001)');
+    expect(text).toContain('(Credit notes in the period)');
   });
 });
 

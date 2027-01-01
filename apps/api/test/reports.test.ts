@@ -139,7 +139,7 @@ describe('GST report API', () => {
     const sales = unzip(zip, 'xl/worksheets/sheet2.xml');
     expect(sales).toContain('INV-0002');
     expect(sales).not.toContain('INV-0003');
-    expect(unzip(zip, 'xl/worksheets/sheet3.xml')).toContain('27AAAAA0000A1Z5');
+    expect(unzip(zip, 'xl/worksheets/sheet4.xml')).toContain('27AAAAA0000A1Z5');
   });
 
   it('exports the report as a PDF', async () => {

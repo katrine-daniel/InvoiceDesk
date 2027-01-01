@@ -22,12 +22,13 @@ function summaryLines(
 ): { label: string; totals: Omit<TaxTotals, 'taxable'> & { taxable?: number } }[] {
   return [
     { label: `Output tax (${report.sales.count} invoices)`, totals: report.sales },
+    { label: `Less credit notes (${report.credits.count})`, totals: report.credits },
     { label: `Input tax (${report.purchases.count} bills)`, totals: report.purchases },
     { label: 'Net tax payable', totals: report.netTax },
   ];
 }
 
-/** The report as an Excel workbook: a summary sheet, the sales and the purchases. */
+/** The report as an Excel workbook: a summary sheet, the sales, the credit notes and the purchases. */
 export function gstReportXlsx(report: GstReport, status?: GstSalesStatus): Buffer {
   const m = (paise: number): Cell => ({ paise });
   const taxHeads = ['Taxable value', 'CGST', 'SGST', 'IGST', 'Total'];
@@ -50,7 +51,7 @@ export function gstReportXlsx(report: GstReport, status?: GstSalesStatus): Buffe
             m(totals.igst),
             m(totals.total),
           ],
-          bold: i === 2,
+          bold: i === 3,
         })),
         { cells: [] },
         { cells: ['Sales by GST rate'], bold: true },
@@ -92,6 +93,42 @@ export function gstReportXlsx(report: GstReport, status?: GstSalesStatus): Buffe
             m(report.sales.sgst),
             m(report.sales.igst),
             m(report.sales.total),
+          ],
+          bold: true,
+        },
+      ],
+    },
+    {
+      name: 'Credit notes',
+      widths: [14, 12, 14, 30, 12, 16, 14, 14, 14, 16],
+      rows: [
+        { cells: ['Credit note', 'Date', 'Invoice', 'Customer', 'Supply', ...taxHeads], bold: true },
+        ...report.credits.notes.map((n): Row => ({
+          cells: [
+            n.number,
+            n.date,
+            n.invoiceNumber,
+            n.customerName,
+            n.supplyType === 'inter_state' ? 'Inter-state' : 'Intra-state',
+            m(n.taxable),
+            m(n.cgst),
+            m(n.sgst),
+            m(n.igst),
+            m(n.total),
+          ],
+        })),
+        {
+          cells: [
+            'Total',
+            '',
+            '',
+            '',
+            '',
+            m(report.credits.taxable),
+            m(report.credits.cgst),
+            m(report.credits.sgst),
+            m(report.credits.igst),
+            m(report.credits.total),
           ],
           bold: true,
         },
@@ -182,6 +219,12 @@ export function gstReportPdf(report: GstReport, status?: GstSalesStatus): Buffer
     listColumns('Invoice', 'Customer'),
     report.sales.invoices.map((i) => [i.number, i.date, i.customerName, ...amounts(i)]),
     { footer: ['Total', '', '', ...amounts(report.sales)] },
+  );
+  pdf.table(
+    'Credit notes (output tax taken back)',
+    listColumns('Credit note', 'Invoice / customer'),
+    report.credits.notes.map((n) => [n.number, n.date, `${n.invoiceNumber} ${n.customerName}`, ...amounts(n)]),
+    { footer: ['Total', '', '', ...amounts(report.credits)] },
   );
   pdf.table(
     'Purchases (input tax)',
