@@ -16,3 +16,4 @@ export * from './bank-matching';
 export * from './analytics';
 export * from './statement';
 export * from './credit-notes';
+export * from './quotations';
