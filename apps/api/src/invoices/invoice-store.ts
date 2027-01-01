@@ -58,7 +58,7 @@ export interface InvoiceStore {
 
 export const INVOICE_STORE = Symbol('INVOICE_STORE');
 
-function itemRows(items: Required<InvoiceItem>[]) {
+export function itemRows(items: Required<InvoiceItem>[]) {
   return items.map((item, i) => ({
     position: i + 1,
     description: item.description,
@@ -67,6 +67,48 @@ function itemRows(items: Required<InvoiceItem>[]) {
     gstRate: item.gstRate,
     discount: item.discount,
   }));
+}
+
+/**
+ * Inserts a draft under the business's next invoice number, inside the caller's transaction (so a quotation
+ * can be converted and its invoice created atomically). Returns the new id.
+ */
+export async function insertDraftInvoice(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  data: InvoiceData,
+): Promise<string> {
+  // The UPDATE locks the business row until the transaction ends, so concurrent creates queue here.
+  const business = await tx.business.update({
+    where: { id: businessId },
+    data: { nextInvoiceNumber: { increment: 1 } },
+    select: { invoicePrefix: true, nextInvoiceNumber: true },
+  });
+  let sequence = business.nextInvoiceNumber - 1;
+  let number = formatInvoiceNumber(business.invoicePrefix, sequence);
+  // A number can already exist if the prefix was changed back to an earlier one: skip ahead past it.
+  while (await tx.invoice.findUnique({ where: { businessId_number: { businessId, number } }, select: { id: true } })) {
+    sequence += 1;
+    number = formatInvoiceNumber(business.invoicePrefix, sequence);
+  }
+  if (sequence !== business.nextInvoiceNumber - 1) {
+    await tx.business.update({ where: { id: businessId }, data: { nextInvoiceNumber: sequence + 1 } });
+  }
+  const created = await tx.invoice.create({
+    data: {
+      businessId,
+      customerId: data.customerId,
+      number,
+      issueDate: fromISODate(data.issueDate),
+      dueDate: fromISODate(data.dueDate),
+      supplyType: data.supplyType,
+      state: 'draft',
+      notes: data.notes,
+      items: { create: itemRows(data.items) },
+    },
+    select: { id: true },
+  });
+  return created.id;
 }
 
 /** Reads and writes a business's invoices in PostgreSQL. */
@@ -106,41 +148,7 @@ export class PrismaInvoiceStore implements InvoiceStore {
   }
 
   createInvoice(businessId: string, data: InvoiceData): Promise<string> {
-    return this.prisma.$transaction(async (tx) => {
-      // The UPDATE locks the business row until the transaction ends, so concurrent creates queue here.
-      const business = await tx.business.update({
-        where: { id: businessId },
-        data: { nextInvoiceNumber: { increment: 1 } },
-        select: { invoicePrefix: true, nextInvoiceNumber: true },
-      });
-      let sequence = business.nextInvoiceNumber - 1;
-      let number = formatInvoiceNumber(business.invoicePrefix, sequence);
-      // A number can already exist if the prefix was changed back to an earlier one: skip ahead past it.
-      while (
-        await tx.invoice.findUnique({ where: { businessId_number: { businessId, number } }, select: { id: true } })
-      ) {
-        sequence += 1;
-        number = formatInvoiceNumber(business.invoicePrefix, sequence);
-      }
-      if (sequence !== business.nextInvoiceNumber - 1) {
-        await tx.business.update({ where: { id: businessId }, data: { nextInvoiceNumber: sequence + 1 } });
-      }
-      const created = await tx.invoice.create({
-        data: {
-          businessId,
-          customerId: data.customerId,
-          number,
-          issueDate: fromISODate(data.issueDate),
-          dueDate: fromISODate(data.dueDate),
-          supplyType: data.supplyType,
-          state: 'draft',
-          notes: data.notes,
-          items: { create: itemRows(data.items) },
-        },
-        select: { id: true },
-      });
-      return created.id;
-    });
+    return this.prisma.$transaction((tx) => insertDraftInvoice(tx, businessId, data));
   }
 
   updateDraft(businessId: string, id: string, data: Partial<InvoiceData>): Promise<boolean> {
