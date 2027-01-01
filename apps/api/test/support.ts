@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import {
   formatCreditNoteNumber,
   formatInvoiceNumber,
+  formatQuotationNumber,
   paginate,
   type BankImportSummary,
   type BankLine,
@@ -17,6 +18,8 @@ import {
   type ListRemindersQuery,
   type PaymentProblem,
   type PaymentRecord,
+  type Quotation,
+  type QuotationState,
   type ReminderRecord,
   type SaveBillInput,
 } from '@invoicedesk/shared';
@@ -75,6 +78,12 @@ import {
   type StoredCreditNote,
 } from '../src/credit-notes/credit-note-store';
 import { PRISMA } from '../src/prisma/prisma.module';
+import {
+  QUOTATION_STORE,
+  type QuotationData,
+  type QuotationStore,
+  type StoredQuotation,
+} from '../src/quotations/quotation-store';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
 import { REMINDER_STORE, type NewReminder, type ReminderStore } from '../src/reminders/reminder-store';
 import { setupSwagger } from '../src/swagger';
@@ -488,6 +497,102 @@ export class InMemoryCreditNoteStore implements CreditNoteStore {
   }
 }
 
+/** The same contract as PrismaQuotationStore, kept in memory; conversions go through the invoice store. */
+export class InMemoryQuotationStore implements QuotationStore {
+  quotations = new Map<string, Quotation[]>();
+  notes = new Map<string, string | null>();
+  nextNumber = new Map<string, number>();
+  private seq = 0;
+
+  constructor(
+    private readonly customers: InMemoryCustomerStore,
+    private readonly invoices: InMemoryInvoiceStore,
+  ) {}
+
+  private all(businessId: string): Quotation[] {
+    if (!this.quotations.has(businessId)) this.quotations.set(businessId, []);
+    return this.quotations.get(businessId)!;
+  }
+  private find(businessId: string, id: string) {
+    return this.all(businessId).find((q) => q.id === id);
+  }
+  private withCustomerName(q: Quotation): Quotation {
+    return structuredClone({ ...q, customerName: this.customers.customers.get(q.customerId)?.name ?? '' });
+  }
+
+  async list(businessId: string) {
+    return this.all(businessId).map((q) => this.withCustomerName(q));
+  }
+  async get(businessId: string, id: string): Promise<StoredQuotation | null> {
+    const quotation = this.find(businessId, id);
+    const customer = quotation ? await this.customers.get(businessId, quotation.customerId) : null;
+    if (!quotation || !customer) return null;
+    const invoice = quotation.invoiceId
+      ? this.invoices.invoices.get(businessId)?.find((i) => i.id === quotation.invoiceId)
+      : undefined;
+    return {
+      quotation: this.withCustomerName(quotation),
+      customer,
+      notes: this.notes.get(id) ?? null,
+      invoiceNumber: invoice?.number ?? null,
+    };
+  }
+  async create(businessId: string, data: QuotationData) {
+    const sequence = this.nextNumber.get(businessId) ?? 1;
+    this.nextNumber.set(businessId, sequence + 1);
+    const quotation: Quotation = {
+      id: `quo_${++this.seq}`,
+      number: formatQuotationNumber(sequence),
+      customerId: data.customerId,
+      customerName: '',
+      issueDate: data.issueDate,
+      validUntil: data.validUntil,
+      supplyType: data.supplyType,
+      state: 'draft',
+      items: structuredClone(data.items),
+      invoiceId: null,
+    };
+    this.all(businessId).push(quotation);
+    this.notes.set(quotation.id, data.notes);
+    return quotation.id;
+  }
+  async updateDraft(businessId: string, id: string, data: Partial<QuotationData>) {
+    const quotation = this.find(businessId, id);
+    if (!quotation || quotation.state !== 'draft') return false;
+    const { notes, items, ...rest } = data;
+    Object.assign(quotation, rest);
+    if (items) quotation.items = structuredClone(items);
+    if (notes !== undefined) this.notes.set(id, notes);
+    return true;
+  }
+  async changeState(businessId: string, id: string, from: readonly QuotationState[], to: QuotationState) {
+    const quotation = this.find(businessId, id);
+    if (!quotation || !from.includes(quotation.state)) return false;
+    quotation.state = to;
+    return true;
+  }
+  async deleteDraft(businessId: string, id: string) {
+    const list = this.all(businessId);
+    const index = list.findIndex((q) => q.id === id && q.state === 'draft');
+    if (index < 0) return false;
+    list.splice(index, 1);
+    return true;
+  }
+  async convert(
+    businessId: string,
+    id: string,
+    from: readonly QuotationState[],
+    invoice: (quotation: Quotation) => InvoiceData,
+  ) {
+    const quotation = this.find(businessId, id);
+    if (!quotation || !from.includes(quotation.state)) return null;
+    quotation.state = 'converted';
+    const invoiceId = await this.invoices.createInvoice(businessId, invoice(this.withCustomerName(quotation)));
+    quotation.invoiceId = invoiceId;
+    return invoiceId;
+  }
+}
+
 /** The same contract as PrismaReminderStore, kept in memory. */
 export class InMemoryReminderStore implements ReminderStore {
   rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
@@ -707,6 +812,7 @@ export interface TestApp {
   bills: InMemoryBillStore;
   payments: InMemoryPaymentStore;
   creditNotes: InMemoryCreditNoteStore;
+  quotations: InMemoryQuotationStore;
   reminders: InMemoryReminderStore;
   bank: InMemoryBankStore;
   mailer: FakeMailer;
@@ -726,6 +832,7 @@ export async function createTestApp(
   const bills = new InMemoryBillStore();
   const payments = new InMemoryPaymentStore(invoiceStore, store);
   const creditNotes = new InMemoryCreditNoteStore(invoiceStore, store);
+  const quotations = new InMemoryQuotationStore(customers, invoiceStore);
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
   const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
@@ -748,6 +855,8 @@ export async function createTestApp(
     .useValue(payments)
     .overrideProvider(CREDIT_NOTE_STORE)
     .useValue(creditNotes)
+    .overrideProvider(QUOTATION_STORE)
+    .useValue(quotations)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
     .overrideProvider(BANK_STORE)
@@ -774,6 +883,7 @@ export async function createTestApp(
     bills,
     payments,
     creditNotes,
+    quotations,
     reminders,
     bank,
     mailer,

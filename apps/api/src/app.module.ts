@@ -10,6 +10,7 @@ import { HealthController } from './health.controller';
 import { InvoicesModule } from './invoices/invoices.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { QuotationsModule } from './quotations/quotations.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module';
     InvoicesModule,
     PaymentsModule,
     CreditNotesModule,
+    QuotationsModule,
     BillsModule,
     RemindersModule,
     ReportsModule,
