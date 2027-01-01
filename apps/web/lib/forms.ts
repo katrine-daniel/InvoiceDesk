@@ -1,12 +1,15 @@
 import {
   createCustomerSchema,
   createInvoiceSchema,
+  createQuotationSchema,
   fieldErrors,
   rupeesToPaise,
   type CreateCustomerInput,
   type CreateInvoiceInput,
+  type CreateQuotationInput,
   type CustomerRecord,
   type InvoiceDetail,
+  type QuotationDetail,
 } from '@invoicedesk/shared';
 
 /**
@@ -100,10 +103,47 @@ export function parseInvoiceForm(values: InvoiceFormValues): Parsed<CreateInvoic
   return { ok: true, data: parsed.data };
 }
 
+/**
+ * The quotation form is the invoice form with `dueDate` meaning "valid until": the request names it
+ * `validUntil`, and errors about it come back under the form's field name.
+ */
+export function parseQuotationForm(values: InvoiceFormValues): Parsed<CreateQuotationInput> {
+  const candidate = {
+    customerId: values.customerId,
+    issueDate: values.issueDate,
+    validUntil: values.dueDate,
+    notes: values.notes,
+    items: values.items.map((row) => ({
+      description: row.description,
+      quantity: numberOrNaN(row.quantity),
+      unitPrice: paiseOrNaN(row.unitPrice, undefined),
+      gstRate: numberOrNaN(row.gstRate),
+      discount: paiseOrNaN(row.discount, 0),
+    })),
+  };
+  const parsed = createQuotationSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const errors = fieldErrors(parsed.error);
+    if (errors.validUntil) {
+      errors.dueDate = errors.validUntil;
+      delete errors.validUntil;
+    }
+    return { ok: false, errors };
+  }
+  return { ok: true, data: parsed.data };
+}
+
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 
+/** An existing quotation as form values, for its edit page. */
+export function quotationToFormValues(quotation: QuotationDetail): InvoiceFormValues {
+  return invoiceToFormValues({ ...quotation, dueDate: quotation.validUntil });
+}
+
 /** An existing invoice as form values, for the edit page. */
-export function invoiceToFormValues(invoice: InvoiceDetail): InvoiceFormValues {
+export function invoiceToFormValues(
+  invoice: Pick<InvoiceDetail, 'customer' | 'issueDate' | 'dueDate' | 'notes' | 'items'>,
+): InvoiceFormValues {
   return {
     customerId: invoice.customer.id,
     issueDate: invoice.issueDate,
