@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import {
+  formatCreditNoteNumber,
   formatInvoiceNumber,
   paginate,
   type BankImportSummary,
@@ -9,6 +10,7 @@ import {
   type BillDetail,
   type BillRecord,
   type BusinessProfile,
+  type CreditNoteProblem,
   type CustomerRecord,
   type Invoice,
   type InvoiceState,
@@ -66,6 +68,12 @@ import {
   type UnmatchResult,
 } from '../src/bank/bank-store';
 import { PAYMENT_STORE, type NewPayment, type PaymentStore } from '../src/payments/payment-store';
+import {
+  CREDIT_NOTE_STORE,
+  type CreditNoteStore,
+  type NewCreditNote,
+  type StoredCreditNote,
+} from '../src/credit-notes/credit-note-store';
 import { PRISMA } from '../src/prisma/prisma.module';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
 import { REMINDER_STORE, type NewReminder, type ReminderStore } from '../src/reminders/reminder-store';
@@ -433,6 +441,53 @@ export class InMemoryPaymentStore implements PaymentStore {
   }
 }
 
+/** The same contract as PrismaCreditNoteStore, kept in memory next to the invoices' own credit lists. */
+export class InMemoryCreditNoteStore implements CreditNoteStore {
+  records = new Map<string, StoredCreditNote[]>();
+  nextNumber = new Map<string, number>();
+  private seq = 0;
+
+  constructor(
+    private readonly invoices: InMemoryInvoiceStore,
+    private readonly accounts: InMemoryAccountStore,
+  ) {}
+
+  private invoice(businessId: string, invoiceId: string) {
+    return this.invoices.invoices.get(businessId)?.find((i) => i.id === invoiceId);
+  }
+  async list(businessId: string, invoiceId: string) {
+    return this.invoice(businessId, invoiceId) ? structuredClone(this.records.get(invoiceId) ?? []) : null;
+  }
+  async issue(
+    businessId: string,
+    invoiceId: string,
+    note: NewCreditNote,
+    check: (invoice: Invoice) => CreditNoteProblem | null,
+  ) {
+    const invoice = this.invoice(businessId, invoiceId);
+    if (!invoice) return { status: 'not_found' as const };
+    const problem = check(structuredClone(invoice));
+    if (problem) return { status: 'refused' as const, problem };
+    const sequence = this.nextNumber.get(businessId) ?? 1;
+    this.nextNumber.set(businessId, sequence + 1);
+    const record: StoredCreditNote = {
+      id: `cn_${++this.seq}`,
+      number: formatCreditNoteNumber(sequence),
+      date: note.date,
+      reason: note.reason,
+      items: structuredClone(note.items),
+      createdBy: this.accounts.users.get(note.createdById)?.name ?? null,
+      createdAt: new Date(Date.UTC(2026, 11, 18, 7, 0, this.seq)).toISOString(),
+    };
+    this.records.set(invoiceId, [...(this.records.get(invoiceId) ?? []), record]);
+    invoice.credits = [
+      ...(invoice.credits ?? []),
+      { id: record.id, number: record.number, date: note.date, items: structuredClone(note.items) },
+    ];
+    return { status: 'issued' as const, creditNoteId: record.id, number: record.number };
+  }
+}
+
 /** The same contract as PrismaReminderStore, kept in memory. */
 export class InMemoryReminderStore implements ReminderStore {
   rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
@@ -651,6 +706,7 @@ export interface TestApp {
   invoiceStore: InMemoryInvoiceStore;
   bills: InMemoryBillStore;
   payments: InMemoryPaymentStore;
+  creditNotes: InMemoryCreditNoteStore;
   reminders: InMemoryReminderStore;
   bank: InMemoryBankStore;
   mailer: FakeMailer;
@@ -669,6 +725,7 @@ export async function createTestApp(
   const invoiceStore = new InMemoryInvoiceStore(customers, store);
   const bills = new InMemoryBillStore();
   const payments = new InMemoryPaymentStore(invoiceStore, store);
+  const creditNotes = new InMemoryCreditNoteStore(invoiceStore, store);
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
   const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
@@ -689,6 +746,8 @@ export async function createTestApp(
     .useValue(bills)
     .overrideProvider(PAYMENT_STORE)
     .useValue(payments)
+    .overrideProvider(CREDIT_NOTE_STORE)
+    .useValue(creditNotes)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
     .overrideProvider(BANK_STORE)
@@ -714,6 +773,7 @@ export async function createTestApp(
     invoiceStore,
     bills,
     payments,
+    creditNotes,
     reminders,
     bank,
     mailer,

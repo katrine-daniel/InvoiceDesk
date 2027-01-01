@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { BankModule } from './bank/bank.module';
 import { BillsModule } from './bills/bills.module';
 import { BusinessModule } from './business/business.module';
+import { CreditNotesModule } from './credit-notes/credit-notes.module';
 import { CustomersModule } from './customers/customers.module';
 import { HealthController } from './health.controller';
 import { InvoicesModule } from './invoices/invoices.module';
@@ -22,6 +23,7 @@ import { UsersModule } from './users/users.module';
     CustomersModule,
     InvoicesModule,
     PaymentsModule,
+    CreditNotesModule,
     BillsModule,
     RemindersModule,
     ReportsModule,

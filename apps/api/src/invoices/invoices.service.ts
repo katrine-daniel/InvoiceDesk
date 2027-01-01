@@ -1,4 +1,5 @@
 import {
+  amountCredited,
   amountPaid,
   canDo,
   INVOICE_ACTIONS,
@@ -80,6 +81,7 @@ export class InvoicesService {
       items: itemViews(invoice.items, invoice.supplyType),
       payments: invoice.payments,
       amountPaid: amountPaid(invoice),
+      credited: amountCredited(invoice),
     };
   }
 
@@ -121,11 +123,14 @@ export class InvoicesService {
     return this.transition(businessId, id, 'send', 'sent', today);
   }
 
-  /** Draft or sent → cancelled. An invoice with payments recorded against it is not cancelled. */
+  /** Draft or sent → cancelled. An invoice with payments or credit notes against it is not cancelled. */
   async cancel(businessId: string, id: string, today: ISODate): Promise<InvoiceDetail> {
     const current = await this.get(businessId, id, today);
     if (current.amountPaid > 0) {
       throw new ConflictException('This invoice has payments recorded against it, so it cannot be cancelled');
+    }
+    if (current.credited > 0) {
+      throw new ConflictException('This invoice has credit notes issued against it, so it cannot be cancelled');
     }
     return this.transition(businessId, id, 'cancel', 'cancelled', today);
   }
