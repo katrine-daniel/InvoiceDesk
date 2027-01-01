@@ -1,4 +1,4 @@
-import { invoiceStatus, invoiceTotals } from '@invoicedesk/shared';
+import { balanceDue, invoiceStatus, invoiceTotals } from '@invoicedesk/shared';
 import { Prisma } from '../src/generated/prisma/client';
 import { describe, expect, it } from 'vitest';
 import { fromISODate, toCoreInvoice, toISODate, type InvoiceWithDetails } from '../src/mapping';
@@ -36,6 +36,7 @@ function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
       },
     ],
     payments: [{ date: fromISODate('2026-12-05'), amount: 50_000 }],
+    creditNotes: [],
     ...overrides,
   };
 }
@@ -65,6 +66,37 @@ describe('toCoreInvoice', () => {
     // 12.5 x ₹80 − ₹50 + ₹500 = ₹1,450 taxable, + 18% = ₹1,711
     expect(invoiceTotals(inv.items, inv.supplyType).total).toBe(171_100);
     expect(invoiceStatus(inv, '2026-12-10')).toBe('partially_paid');
+  });
+
+  it('maps credit notes with their lines in printed order and lowers the balance', () => {
+    const inv = toCoreInvoice(
+      row({
+        creditNotes: [
+          {
+            id: 'cn_1',
+            number: 'CN-0001',
+            date: fromISODate('2026-12-06'),
+            items: [
+              { position: 2, description: 'Labour', amount: 10_000, gstRate: 18 },
+              { position: 1, description: 'Rods returned', amount: 20_000, gstRate: 18 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(inv.credits).toEqual([
+      {
+        id: 'cn_1',
+        number: 'CN-0001',
+        date: '2026-12-06',
+        items: [
+          { description: 'Rods returned', amount: 20_000, gstRate: 18 },
+          { description: 'Labour', amount: 10_000, gstRate: 18 },
+        ],
+      },
+    ]);
+    // ₹1,711 − ₹500 paid − ₹354 credited
+    expect(balanceDue(inv)).toBe(171_100 - 50_000 - 35_400);
   });
 
   it('refuses a GST rate that is not a slab', () => {

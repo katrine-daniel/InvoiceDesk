@@ -1,11 +1,22 @@
 import { GST_RATES, type GstRate, type Invoice as CoreInvoice } from '@invoicedesk/shared';
-import type { Customer, Invoice, InvoiceItem, Payment, Prisma } from './generated/prisma/client';
+import type {
+  CreditNote,
+  CreditNoteItem,
+  Customer,
+  Invoice,
+  InvoiceItem,
+  Payment,
+  Prisma,
+} from './generated/prisma/client';
 
 /** An invoice row loaded with everything @invoicedesk/shared needs. */
 export type InvoiceWithDetails = Invoice & {
   customer: Pick<Customer, 'name'>;
   items: Pick<InvoiceItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate' | 'discount'>[];
   payments: Pick<Payment, 'date' | 'amount'>[];
+  creditNotes: (Pick<CreditNote, 'id' | 'number' | 'date'> & {
+    items: Pick<CreditNoteItem, 'position' | 'description' | 'amount' | 'gstRate'>[];
+  })[];
 };
 
 /** The `include` that loads an invoice in the shape `toCoreInvoice` expects. */
@@ -13,6 +24,10 @@ export const invoiceDetails = {
   customer: { select: { name: true } },
   items: { orderBy: { position: 'asc' } },
   payments: { orderBy: { date: 'asc' } },
+  creditNotes: {
+    orderBy: [{ date: 'asc' }, { number: 'asc' }],
+    select: { id: true, number: true, date: true, items: { orderBy: { position: 'asc' } } },
+  },
 } satisfies Prisma.InvoiceInclude;
 
 /** A DATE column comes back as midnight UTC; this turns it back into YYYY-MM-DD. */
@@ -52,5 +67,13 @@ export function toCoreInvoice(row: InvoiceWithDetails): CoreInvoice {
         discount: item.discount,
       })),
     payments: row.payments.map((p) => ({ date: toISODate(p.date), amount: p.amount })),
+    credits: row.creditNotes.map((note) => ({
+      id: note.id,
+      number: note.number,
+      date: toISODate(note.date),
+      items: [...note.items]
+        .sort((a, b) => a.position - b.position)
+        .map((item) => ({ description: item.description, amount: item.amount, gstRate: toGstRate(item.gstRate) })),
+    })),
   };
 }

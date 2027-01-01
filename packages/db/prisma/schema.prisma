@@ -15,24 +15,27 @@ datasource db {
 
 /// A business using InvoiceDesk. Every other record belongs to exactly one business.
 model Business {
-  id                String            @id @default(cuid())
-  name              String
+  id                   String            @id @default(cuid())
+  name                 String
   /// 15-character GSTIN, when registered for GST.
-  gstin             String?
+  gstin                String?
   /// Two-digit GST state code (for example "06" for Haryana). Decides CGST+SGST versus IGST.
-  stateCode         String            @db.Char(2)
+  stateCode            String            @db.Char(2)
   /// Put in front of every invoice number: "INV" gives INV-0001.
-  invoicePrefix     String            @default("INV")
+  invoicePrefix        String            @default("INV")
   /// The running number the next invoice gets. Taken and increased in the same transaction as the insert.
-  nextInvoiceNumber Int               @default(1)
-  createdAt         DateTime          @default(now())
-  users             User[]
-  customers         Customer[]
-  invoices          Invoice[]
-  bills             PurchaseBill[]
-  reminders         Reminder[]
-  bankImports       BankImport[]
-  bankTransactions  BankTransaction[]
+  nextInvoiceNumber    Int               @default(1)
+  /// The running number the next credit note gets (CN-0001 onwards), taken like nextInvoiceNumber.
+  nextCreditNoteNumber Int               @default(1)
+  createdAt            DateTime          @default(now())
+  users                User[]
+  customers            Customer[]
+  invoices             Invoice[]
+  bills                PurchaseBill[]
+  reminders            Reminder[]
+  bankImports          BankImport[]
+  bankTransactions     BankTransaction[]
+  creditNotes          CreditNote[]
 }
 
 enum UserRole {
@@ -62,6 +65,7 @@ model User {
   uploadedBills PurchaseBill[]
   payments      Payment[]
   bankImports   BankImport[]
+  creditNotes   CreditNote[]
 
   @@index([businessId])
 }
@@ -119,22 +123,23 @@ enum InvoiceState {
 }
 
 model Invoice {
-  id         String        @id @default(cuid())
-  businessId String
-  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customerId String
-  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  number     String
-  issueDate  DateTime      @db.Date
-  dueDate    DateTime      @db.Date
-  supplyType SupplyType
-  state      InvoiceState  @default(draft)
-  notes      String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
-  items      InvoiceItem[]
-  payments   Payment[]
-  reminders  Reminder[]
+  id          String        @id @default(cuid())
+  businessId  String
+  business    Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  number      String
+  issueDate   DateTime      @db.Date
+  dueDate     DateTime      @db.Date
+  supplyType  SupplyType
+  state       InvoiceState  @default(draft)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  items       InvoiceItem[]
+  payments    Payment[]
+  reminders   Reminder[]
+  creditNotes CreditNote[]
 
   @@unique([businessId, number])
   @@index([businessId, dueDate])
@@ -191,6 +196,45 @@ model Payment {
   createdAt       DateTime         @default(now())
 
   @@index([invoiceId])
+}
+
+/// A credit note against a sent invoice: takes part of it back and lowers its balance and the output GST of
+/// the month it is dated in. Issued in a transaction that locks the invoice row, like payments, so the balance
+/// can never go below zero.
+model CreditNote {
+  id          String           @id @default(cuid())
+  businessId  String
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  invoice     Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  /// CN-0001 onwards, unique within the business.
+  number      String
+  date        DateTime         @db.Date
+  reason      String
+  createdById String?
+  createdBy   User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  items       CreditNoteItem[]
+
+  @@unique([businessId, number])
+  @@index([businessId, date])
+  @@index([invoiceId])
+}
+
+/// One line of a credit note: a taxable amount at one of the invoice's GST rates.
+model CreditNoteItem {
+  id           String     @id @default(cuid())
+  creditNoteId String
+  creditNote   CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  /// Order of the line on the credit note, starting at 1.
+  position     Int
+  description  String
+  /// Taxable value credited, before GST, in paise.
+  amount       Int
+  /// GST slab as a percentage; always one the invoice uses.
+  gstRate      Int
+
+  @@unique([creditNoteId, position])
 }
 
 enum ReminderKind {
