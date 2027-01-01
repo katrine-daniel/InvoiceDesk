@@ -63,6 +63,8 @@ export interface PaymentHistoryEntry extends PaymentRecord {
 export interface PaymentHistory {
   invoiceId: string;
   total: Paise;
+  /** Taken off the total by credit notes, GST included. */
+  credited: Paise;
   amountPaid: Paise;
   balanceDue: Paise;
   payments: PaymentHistoryEntry[];
@@ -74,17 +76,32 @@ export interface InvoicePayments extends PaymentHistory {
   status: InvoiceStatus;
 }
 
-/** Oldest first (by date, then by when it was recorded), each with the balance left after it. */
-export function paymentHistory(invoiceId: string, total: Paise, payments: readonly PaymentRecord[]): PaymentHistory {
+/**
+ * Oldest first (by date, then by when it was recorded), each with the balance left after it. Credit notes
+ * (`credited`) come off the total before any payment.
+ */
+export function paymentHistory(
+  invoiceId: string,
+  total: Paise,
+  payments: readonly PaymentRecord[],
+  credited: Paise = 0,
+): PaymentHistory {
   const sorted = [...payments].sort((a, b) =>
     a.date === b.date ? a.recordedAt.localeCompare(b.recordedAt) : a.date < b.date ? -1 : 1,
   );
   let paid = 0;
   const entries = sorted.map((p) => {
     paid += p.amount;
-    return { ...p, balanceAfter: Math.max(0, total - paid) };
+    return { ...p, balanceAfter: Math.max(0, total - credited - paid) };
   });
-  return { invoiceId, total, amountPaid: paid, balanceDue: Math.max(0, total - paid), payments: entries };
+  return {
+    invoiceId,
+    total,
+    credited,
+    amountPaid: paid,
+    balanceDue: Math.max(0, total - credited - paid),
+    payments: entries,
+  };
 }
 
 /** Why a payment cannot be recorded, or null when it can. */
@@ -94,7 +111,7 @@ export type PaymentProblem =
 /**
  * The rules a payment must meet on top of its shape: only sent invoices take payments, the date lies
  * between the invoice date and today, and the amount is no more than what is still owed (overpayments
- * would need a refund or credit note, which InvoiceDesk does not handle).
+ * would need a refund, which InvoiceDesk does not handle).
  */
 export function checkPayment(
   invoice: { state: string; issueDate: ISODate; balanceDue: Paise },

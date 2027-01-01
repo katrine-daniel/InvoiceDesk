@@ -83,6 +83,12 @@ describe('recording payments', () => {
     expect(history).toMatchObject({ total: 100_000, amountPaid: 60_000, balanceDue: 40_000 });
     expect(paymentHistory('inv_2', 500, []).balanceDue).toBe(500);
   });
+
+  it('takes credit notes off the total before the payments', () => {
+    const history = paymentHistory('inv_3', 100_000, [payment('p1', '2026-12-05', 50_000)], 30_000);
+    expect(history.payments[0]?.balanceAfter).toBe(20_000);
+    expect(history).toMatchObject({ credited: 30_000, amountPaid: 50_000, balanceDue: 20_000 });
+  });
 });
 
 const invoice = (overrides: Partial<Invoice> = {}): Invoice => ({

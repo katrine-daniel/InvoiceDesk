@@ -30,6 +30,22 @@ export interface Payment {
   amount: Paise;
 }
 
+/** One line of a credit note: a taxable amount taken back at one of the invoice's GST rates. */
+export interface CreditNoteItem {
+  description: string;
+  /** Taxable value credited, before GST. */
+  amount: Paise;
+  gstRate: GstRate;
+}
+
+/** A credit note issued against an invoice, in the shape the balance and report rules need. */
+export interface InvoiceCredit {
+  id?: string;
+  number?: string;
+  date: ISODate;
+  items: CreditNoteItem[];
+}
+
 /**
  * Where the invoice is in its life: a draft can still be edited, a sent invoice is final and is owed,
  * a cancelled invoice is kept for the record but owes nothing. Payment status is derived, never stored.
@@ -48,6 +64,8 @@ export interface Invoice {
   state: InvoiceState;
   items: InvoiceItem[];
   payments: Payment[];
+  /** Credit notes issued against the invoice; missing means none. */
+  credits?: InvoiceCredit[];
 }
 
 export type InvoiceStatus = 'draft' | 'cancelled' | 'paid' | 'partially_paid' | 'due' | 'overdue';
