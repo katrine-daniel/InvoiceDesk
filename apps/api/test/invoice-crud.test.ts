@@ -102,7 +102,10 @@ describe('the invoice lifecycle', () => {
     expect(edited.body.items).toHaveLength(1);
 
     const sent = await t.http().post(`/api/invoices/${body.id}/send`).set(owner).expect(200);
-    expect(sent.body).toMatchObject({ state: 'sent', status: 'due', balanceDue: 31_500 });
+    expect(sent.body).toMatchObject({ state: 'sent', balanceDue: 31_500 });
+    // Asked for a day before the due date, so the check does not depend on when the tests run.
+    const due = await t.http().get(`/api/invoices/${body.id}?today=2026-12-20`).set(owner).expect(200);
+    expect(due.body.status).toBe('due');
 
     await t.http().patch(`/api/invoices/${body.id}`).set(owner).send({ notes: 'x' }).expect(409);
     await t.http().post(`/api/invoices/${body.id}/send`).set(owner).expect(409);
