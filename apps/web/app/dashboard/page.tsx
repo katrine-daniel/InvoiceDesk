@@ -15,6 +15,7 @@ const ACTIVITY_LABELS: Record<ActivityItem['type'], string> = {
   invoice_sent: 'Invoice sent',
   payment_received: 'Payment received',
   bill_saved: 'Bill saved',
+  expense_paid: 'Expense paid',
 };
 
 function Card({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: 'red' | 'green' }) {

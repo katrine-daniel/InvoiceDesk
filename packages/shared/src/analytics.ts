@@ -3,11 +3,13 @@ import { isValidISODate } from './dates';
 import { invoiceTotals } from './gst';
 import { balanceDue, daysOverdue, invoiceStatus } from './status';
 import type { BillRecord } from './bills';
+import { expenseCategoryTotals, type Expense, type ExpenseCategoryTotal } from './expenses';
 import type { Invoice, ISODate, Paise } from './types';
 
 /**
  * Dashboard analytics: revenue and cash flow for a period, plus what is owed today. Revenue counts sent
- * invoices by issue date; money in is payments by payment date; money out is saved bills by bill date.
+ * invoices by issue date; money in is payments by payment date; money out is saved bills by bill date and
+ * expenses by the date they were paid.
  */
 
 const MAX_ANALYTICS_DAYS = 366;
@@ -57,16 +59,16 @@ export interface OverdueCustomer {
   oldestDaysOverdue: number;
 }
 
-export type ActivityType = 'invoice_sent' | 'payment_received' | 'bill_saved';
+export type ActivityType = 'invoice_sent' | 'payment_received' | 'bill_saved' | 'expense_paid';
 
 export interface ActivityItem {
   type: ActivityType;
   date: ISODate;
-  /** Invoice id for invoices and payments, bill id for bills. */
+  /** Invoice id for invoices and payments, bill id for bills, expense id for expenses. */
   id: string;
   /** Invoice number, or the bill number when there is one. */
   reference: string | null;
-  /** Customer or vendor name. */
+  /** Customer, vendor or payee name. */
   name: string | null;
   amount: Paise;
 }
@@ -85,6 +87,8 @@ export interface Analytics {
   topOverdueCustomers: OverdueCustomer[];
   /** Newest first. */
   recentActivity: ActivityItem[];
+  /** Expenses paid in the period: the total, one entry per month (oldest first) and per category. */
+  expenses: { total: Paise; byMonth: { month: string; amount: Paise }[]; byCategory: ExpenseCategoryTotal[] };
 }
 
 export interface AnalyticsInput {
@@ -93,6 +97,7 @@ export interface AnalyticsInput {
   today: ISODate;
   invoices: readonly Invoice[];
   bills: readonly BillRecord[];
+  expenses?: readonly Expense[];
   topCustomers?: number;
   activityLimit?: number;
 }
@@ -115,7 +120,7 @@ export function monthsBetween(from: ISODate, to: ISODate): string[] {
 }
 
 export function buildAnalytics(input: AnalyticsInput): Analytics {
-  const { from, to, today, invoices, bills, topCustomers = 5, activityLimit = 10 } = input;
+  const { from, to, today, invoices, bills, expenses = [], topCustomers = 5, activityLimit = 10 } = input;
   const inRange = (d: ISODate | null): d is ISODate => d !== null && d >= from && d <= to;
 
   const cash = new Map(monthsBetween(from, to).map((month) => [month, { moneyIn: 0, moneyOut: 0 }]));
@@ -193,6 +198,22 @@ export function buildAnalytics(input: AnalyticsInput): Analytics {
     });
   }
 
+  const spent = new Map(monthsBetween(from, to).map((month) => [month, 0]));
+  const paidExpenses = expenses.filter((e) => inRange(e.date));
+  for (const expense of paidExpenses) {
+    const month = expense.date.slice(0, 7);
+    cash.get(month)!.moneyOut += expense.amount;
+    spent.set(month, spent.get(month)! + expense.amount);
+    activity.push({
+      type: 'expense_paid',
+      date: expense.date,
+      id: expense.id,
+      reference: null,
+      name: expense.payee,
+      amount: expense.amount,
+    });
+  }
+
   return {
     from,
     to,
@@ -205,5 +226,10 @@ export function buildAnalytics(input: AnalyticsInput): Analytics {
       .sort((a, b) => b.amount - a.amount || a.customerName.localeCompare(b.customerName))
       .slice(0, topCustomers),
     recentActivity: activity.sort((a, b) => b.date.localeCompare(a.date)).slice(0, activityLimit),
+    expenses: {
+      total: paidExpenses.reduce((sum, e) => sum + e.amount, 0),
+      byMonth: [...spent].map(([month, amount]) => ({ month, amount })),
+      byCategory: expenseCategoryTotals(paidExpenses),
+    },
   };
 }
