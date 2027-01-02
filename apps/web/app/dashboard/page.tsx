@@ -1,7 +1,7 @@
 import { formatINR, todayIn, type ActivityItem, type Analytics } from '@invoicedesk/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { CashFlowChart, OverdueCustomersChart } from '../../components/Charts';
+import { CashFlowChart, ExpensesChart, OverdueCustomersChart } from '../../components/Charts';
 import { inputClass, primaryButton } from '../../components/styles';
 import { AppHeader, NeedsApi, Notice } from '../../components/ui';
 import { DASHBOARD_PERIODS, parseDashboardForm, PERIOD_LABELS } from '../../lib/dashboard';
@@ -38,6 +38,13 @@ function Panel({ title, className = '', children }: { title: string; className?:
   );
 }
 
+/** Where an activity row links to: the bill, the expense's edit page, or the invoice. */
+function activityHref(a: ActivityItem): string {
+  if (a.type === 'bill_saved') return `/bills/${a.id}`;
+  if (a.type === 'expense_paid') return `/expenses/${a.id}/edit`;
+  return `/invoices/${a.id}`;
+}
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function Activity({ items }: { items: readonly ActivityItem[] }) {
@@ -48,10 +55,7 @@ function Activity({ items }: { items: readonly ActivityItem[] }) {
         <li key={`${a.type}-${a.id}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
           <span>
             <span className="font-medium">{ACTIVITY_LABELS[a.type]}</span>{' '}
-            <Link
-              href={a.type === 'bill_saved' ? `/bills/${a.id}` : `/invoices/${a.id}`}
-              className="text-indigo-700 hover:underline"
-            >
+            <Link href={activityHref(a)} className="text-indigo-700 hover:underline">
               {a.reference ?? 'View'}
             </Link>
             {a.name && <span className="text-slate-600"> · {a.name}</span>}
@@ -99,7 +103,10 @@ function Dashboard({ data }: { data: Analytics }) {
         <Panel title="Top overdue customers">
           <OverdueCustomersChart customers={data.topOverdueCustomers} />
         </Panel>
-        <Panel title="Recent activity" className="lg:col-span-3">
+        <Panel title={`Expenses · ${formatINR(data.expenses.total)}`}>
+          <ExpensesChart expenses={data.expenses} />
+        </Panel>
+        <Panel title="Recent activity" className="lg:col-span-2">
           <Activity items={data.recentActivity} />
         </Panel>
       </div>
@@ -159,8 +166,8 @@ export default async function DashboardPage({
         <>
           <p className="mb-6 text-sm text-slate-600">
             {formatDate(result.data.from)} to {formatDate(result.data.to)}. Invoiced counts sent invoices by issue date
-            (with GST); money in is payments received, money out is saved bills. Outstanding and overdue are as of
-            today.
+            (with GST); money in is payments received, money out is saved bills and expenses. Outstanding and overdue
+            are as of today.
           </p>
           <Dashboard data={result.data} />
         </>

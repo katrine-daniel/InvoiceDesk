@@ -1,4 +1,10 @@
-import { formatINR, type CashFlowMonth, type OverdueCustomer } from '@invoicedesk/shared';
+import {
+  EXPENSE_CATEGORY_LABELS,
+  formatINR,
+  type Analytics,
+  type CashFlowMonth,
+  type OverdueCustomer,
+} from '@invoicedesk/shared';
 import Link from 'next/link';
 import { barPercent, monthLabel } from '../lib/dashboard';
 
@@ -102,5 +108,41 @@ export function OverdueCustomersChart({ customers }: { customers: readonly Overd
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Expenses per month as horizontal bars, each month linking to its expense list, with the largest categories of
+ * the period below.
+ */
+export function ExpensesChart({ expenses }: { expenses: Analytics['expenses'] }) {
+  if (expenses.total === 0)
+    return <p className="py-8 text-center text-sm text-slate-500">No expenses in this period.</p>;
+  const max = Math.max(...expenses.byMonth.map((m) => m.amount));
+  return (
+    <div>
+      <ul className="space-y-2">
+        {expenses.byMonth.map((m) => (
+          <li key={m.month} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 text-sm">
+            <Link href={`/expenses?month=${m.month}`} className="text-indigo-700 hover:underline">
+              {monthLabel(m.month)}
+            </Link>
+            <div className="h-2 rounded-full bg-slate-100" aria-hidden="true">
+              <div className="h-2 rounded-full bg-rose-400" style={{ width: `${barPercent(m.amount, max)}%` }} />
+            </div>
+            <span className="tabular-nums">{formatINR(m.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="mt-4 mb-1 text-sm font-semibold text-slate-700">Largest categories</h3>
+      <ul className="space-y-1 text-sm text-slate-600">
+        {expenses.byCategory.slice(0, 3).map((c) => (
+          <li key={c.category} className="flex justify-between gap-2">
+            <span>{EXPENSE_CATEGORY_LABELS[c.category]}</span>
+            <span className="tabular-nums text-slate-900">{formatINR(c.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
