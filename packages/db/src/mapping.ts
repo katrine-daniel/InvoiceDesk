@@ -3,6 +3,7 @@ import {
   type GstRate,
   type Invoice as CoreInvoice,
   type Quotation as CoreQuotation,
+  type RecurringInvoice as CoreRecurringInvoice,
 } from '@invoicedesk/shared';
 import type {
   CreditNote,
@@ -14,6 +15,8 @@ import type {
   Prisma,
   Quotation,
   QuotationItem,
+  RecurringInvoice,
+  RecurringInvoiceItem,
 } from './generated/prisma/client';
 
 /** An invoice row loaded with everything @invoicedesk/shared needs. */
@@ -118,5 +121,43 @@ export function toCoreQuotation(row: QuotationWithDetails): CoreQuotation {
         discount: item.discount,
       })),
     invoiceId: row.invoiceId,
+  };
+}
+
+/** A recurring invoice row loaded with what `toCoreRecurringInvoice` needs. */
+export type RecurringInvoiceWithDetails = RecurringInvoice & {
+  customer: Pick<Customer, 'name'>;
+  items: Pick<RecurringInvoiceItem, 'position' | 'description' | 'quantity' | 'unitPrice' | 'gstRate' | 'discount'>[];
+};
+
+/** The `include` that loads a recurring invoice in the shape `toCoreRecurringInvoice` expects. */
+export const recurringInvoiceDetails = {
+  customer: { select: { name: true } },
+  items: { orderBy: { position: 'asc' } },
+} satisfies Prisma.RecurringInvoiceInclude;
+
+/** Converts a database recurring invoice into the plain shape used by the schedule rules. */
+export function toCoreRecurringInvoice(row: RecurringInvoiceWithDetails): CoreRecurringInvoice {
+  return {
+    id: row.id,
+    customerId: row.customerId,
+    customerName: row.customer.name,
+    frequency: row.frequency,
+    startDate: toISODate(row.startDate),
+    endDate: row.endDate ? toISODate(row.endDate) : null,
+    dueInDays: row.dueInDays,
+    supplyType: row.supplyType,
+    paused: row.paused,
+    nextDate: row.nextDate ? toISODate(row.nextDate) : null,
+    lastDate: row.lastDate ? toISODate(row.lastDate) : null,
+    items: [...row.items]
+      .sort((a, b) => a.position - b.position)
+      .map((item) => ({
+        description: item.description,
+        quantity: item.quantity.toNumber(),
+        unitPrice: item.unitPrice,
+        gstRate: toGstRate(item.gstRate),
+        discount: item.discount,
+      })),
   };
 }
