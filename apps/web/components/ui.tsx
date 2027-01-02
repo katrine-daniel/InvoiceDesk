@@ -14,6 +14,7 @@ export type NavKey =
   | 'customers'
   | 'products'
   | 'bills'
+  | 'expenses'
   | 'reminders'
   | 'reports'
   | 'bank';
@@ -53,6 +54,7 @@ export function AppHeader({
           {nav('/customers', 'Customers', 'customers')}
           {nav('/products', 'Products', 'products')}
           {nav('/bills', 'Bills', 'bills')}
+          {nav('/expenses', 'Expenses', 'expenses')}
           {nav('/reminders', 'Reminders', 'reminders')}
           {nav('/reports', 'GST report', 'reports')}
           {nav('/bank', 'Bank', 'bank')}
