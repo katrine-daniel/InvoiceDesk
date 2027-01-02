@@ -3,6 +3,7 @@ import { Prisma } from '../src/generated/prisma/client';
 import { describe, expect, it } from 'vitest';
 import {
   fromISODate,
+  toCoreExpense,
   toCoreInvoice,
   toCoreProduct,
   toCoreQuotation,
@@ -196,5 +197,19 @@ describe('toCoreProduct', () => {
     const row = { id: 'p_1', name: 'Kurta', kind: 'goods' as const, code: '6109', unit: 'pcs', unitPrice: 85_000 };
     expect(toCoreProduct({ ...row, gstRate: 5 })).toEqual({ ...row, gstRate: 5 });
     expect(() => toCoreProduct({ ...row, gstRate: 7 })).toThrow(/7%/);
+  });
+});
+
+describe('toCoreExpense', () => {
+  it('turns the date back into YYYY-MM-DD', () => {
+    const row = {
+      id: 'e_1',
+      category: 'rent' as const,
+      amount: 25_000_00,
+      method: 'bank_transfer' as const,
+      payee: null,
+      description: 'December rent',
+    };
+    expect(toCoreExpense({ ...row, date: fromISODate('2026-12-01') })).toEqual({ ...row, date: '2026-12-01' });
   });
 });
