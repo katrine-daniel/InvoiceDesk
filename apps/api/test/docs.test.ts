@@ -51,6 +51,8 @@ describe('API docs', () => {
       '/api/invoices/{invoiceId}/credit-notes',
       '/api/invoices/{invoiceId}/payments',
       '/api/invoices/{invoiceId}/payments/{paymentId}',
+      '/api/products',
+      '/api/products/{id}',
       '/api/quotations',
       '/api/quotations/{id}',
       '/api/quotations/{id}/accept',
