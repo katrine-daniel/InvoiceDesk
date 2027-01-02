@@ -31,7 +31,7 @@ The API checks its settings when it starts and stops with a clear message if a v
 | `ACCESS_TOKEN_TTL_SECONDS`   | no       | `900` (15 minutes)                              | Access token lifetime                                            |
 | `REFRESH_TOKEN_TTL_DAYS`     | no       | `30`                                            | Refresh token lifetime                                           |
 | `BCRYPT_ROUNDS`              | no       | `12`                                            | Password hashing cost (4–15)                                     |
-| `REMINDERS_ENABLED`          | no       | `false`                                         | `true` runs the daily reminder and clean-up jobs                 |
+| `REMINDERS_ENABLED`          | no       | `false`                                         | `true` runs daily recurring invoices, reminders and clean-up     |
 | `REMINDER_HOUR`              | no       | `9`                                             | Hour of the day in India (0–23) the daily jobs start             |
 | `SMTP_HOST`                  | no       |                                                 | SMTP server for reminder emails; unset = write to the log        |
 | `SMTP_PORT`                  | no       | `587`                                           | SMTP port                                                        |
