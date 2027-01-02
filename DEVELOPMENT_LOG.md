@@ -499,3 +499,24 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 - Editing a schedule does not change drafts it already wrote.
 - Recurring invoices are not in the demo data and have no e2e test yet (e2e planned with 15c).
 - The step 11c, 11b, 10b and 10a open issues still apply.
+
+## Step 12b — Product and service catalogue ✅
+
+**Date:** 2027-01-02
+
+### Built
+
+- Shared `products.ts`: goods and services, `productCodeProblem` (HSN codes for goods have 4, 6 or 8 digits and do not start with 99; SACs for services have 6 digits starting with 99), request schemas with the code checked against the kind, list query (search, kind, pages of up to 200) and `productItem`.
+- Database: `Product` table with a unique name per business (migration `20270102010000_products`) and the mapping. The seed adds five demo products and services.
+- API: `/api/products` list, get, create, edit and delete for owners and accountants (viewers read). Names are unique ignoring case (checked first, then by the unique index); the code is checked against the kind the product has after an edit.
+- Web: `/products` (search, kind tabs, delete), add and edit pages with HSN/SAC hints, a Products link in the navigation, and an "Add from catalogue" picker on the invoice, quotation and recurring forms that fills a blank last row or adds one, with the name, price and GST rate.
+
+### Tests
+
+`npm test` 429 (API 160, shared 172, web 90, db 7): code rules, requests, the mapping, API tests for listing and filters, unique names, code checks after edits, deletion, roles and isolation, and web tests for the product form and the picker. Format, build, lint and typecheck pass. The migration was generated with `prisma migrate diff` and not run against a database in this run; the pages were not opened in a browser.
+
+### Open issues
+
+- Invoice items do not carry the HSN/SAC yet, so it is not printed on invoice PDFs or in the GST report.
+- The picker loads the first 200 products by name; a larger catalogue needs a search box.
+- The step 12a, 11c, 11b, 10b and 10a open issues still apply.

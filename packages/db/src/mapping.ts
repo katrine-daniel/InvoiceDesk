@@ -2,6 +2,7 @@ import {
   GST_RATES,
   type GstRate,
   type Invoice as CoreInvoice,
+  type Product as CoreProduct,
   type Quotation as CoreQuotation,
   type RecurringInvoice as CoreRecurringInvoice,
 } from '@invoicedesk/shared';
@@ -13,6 +14,7 @@ import type {
   InvoiceItem,
   Payment,
   Prisma,
+  Product,
   Quotation,
   QuotationItem,
   RecurringInvoice,
@@ -160,4 +162,20 @@ export function toCoreRecurringInvoice(row: RecurringInvoiceWithDetails): CoreRe
         discount: item.discount,
       })),
   };
+}
+
+/** The product columns `toCoreProduct` reads. */
+export const productFields = {
+  id: true,
+  name: true,
+  kind: true,
+  code: true,
+  unit: true,
+  unitPrice: true,
+  gstRate: true,
+} satisfies Prisma.ProductSelect;
+
+/** Converts a database product into the catalogue's plain shape. */
+export function toCoreProduct(row: Pick<Product, keyof typeof productFields>): CoreProduct {
+  return { ...row, gstRate: toGstRate(row.gstRate) };
 }

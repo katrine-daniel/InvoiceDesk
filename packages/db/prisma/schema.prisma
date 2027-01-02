@@ -40,6 +40,7 @@ model Business {
   creditNotes          CreditNote[]
   quotations           Quotation[]
   recurringInvoices    RecurringInvoice[]
+  products             Product[]
 }
 
 enum UserRole {
@@ -289,6 +290,34 @@ model RecurringInvoiceItem {
   discount           Int              @default(0)
 
   @@unique([recurringInvoiceId, position])
+}
+
+enum ProductKind {
+  goods
+  service
+}
+
+/// Something the business sells, picked into invoice items. Items copy the name, price and rate, so changing or
+/// deleting a product never changes an invoice.
+model Product {
+  id         String      @id @default(cuid())
+  businessId String
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// Unique within the business, so the picker never shows two alike.
+  name       String
+  kind       ProductKind
+  /// HSN code (goods, 4–8 digits) or SAC (services, 6 digits starting with 99).
+  code       String?
+  /// How it is counted: "pcs", "kg", "hour".
+  unit       String?
+  /// Default price of one unit before GST, in paise.
+  unitPrice  Int
+  /// Default GST slab: 0, 5, 12, 18 or 28.
+  gstRate    Int
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([businessId, name])
 }
 
 enum PaymentMethod {

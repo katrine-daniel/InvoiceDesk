@@ -24,9 +24,10 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 | Credit notes        | Take part of a sent invoice back at its GST rates; lowers the balance, the GST report and ledger  |
 | Quotations          | Priced offers with GST and a validity date, as a PDF; accept or decline, then convert to invoice  |
 | Recurring invoices  | Weekly, monthly, quarterly or yearly drafts for a customer, previewed and never written twice     |
+| Product catalogue   | Goods with HSN codes and services with SACs, a default price and GST rate, picked on invoices     |
 | Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
 
-Planned next: a product catalogue, expenses, CSV import and export (see the roadmap below).
+Planned next: expenses, CSV import and export (see the roadmap below).
 
 ## Project layout
 
@@ -146,6 +147,11 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `POST /api/recurring-invoices/:id/generate`    | owner, accountant | Write the drafts this schedule owes by today; returns `{ invoiceIds }`                                            |
 | `POST /api/recurring-invoices/generate`        | owner, accountant | Write the drafts every active schedule owes by today                                                              |
 | `DELETE /api/recurring-invoices/:id`           | owner, accountant | Delete a schedule; the invoices it wrote stay                                                                     |
+| `GET /api/products`                            | signed in         | Catalogue by name, with `search` (name or HSN/SAC), `kind` (goods, service), pages of up to 200                   |
+| `GET /api/products/:id`                        | signed in         | One product or service                                                                                            |
+| `POST /api/products`                           | owner, accountant | Add one: `name` (unique), `kind`, `code` (HSN or SAC), `unit`, `unitPrice` (paise), `gstRate`                     |
+| `PATCH /api/products/:id`                      | owner, accountant | Change one; `null` clears the code or unit. Invoices already written keep their items                             |
+| `DELETE /api/products/:id`                     | owner, accountant | Delete one; invoices keep their items                                                                             |
 | `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages                                     |
 | `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                                          |
 | `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                                                    |
@@ -255,6 +261,7 @@ Pages:
 | `/dashboard`               | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                                                              |
 | `/quotations`              | Quotations with status tabs and search; new, edit, and a page per quotation with send, accept, decline, convert to invoice and PDF download                                                                                 |
 | `/recurring`               | Recurring invoice schedules with status tabs and search, a button to write due drafts; new and edit with a preview of the first dates, and a page per schedule with pause, resume, the coming invoices and those written    |
+| `/products`                | The product and service catalogue with search and kind tabs; add and edit with HSN/SAC checks. The invoice, quotation and recurring forms have an “Add from catalogue” picker                                               |
 | `/reports`                 | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                                                        |
 | `/bank`                    | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                                                             |
 

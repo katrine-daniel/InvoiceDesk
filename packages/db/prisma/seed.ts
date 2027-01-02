@@ -24,7 +24,7 @@ type Item = [description: string, quantity: string, unitPriceRupees: number, gst
 type Pay = [daysFromToday: number, rupees: number, method: PaymentMethod];
 
 async function main(): Promise<void> {
-  // Deleting the business cascades to its users, customers, invoices, items and payments.
+  // Deleting the business cascades to its users, customers, products, invoices, items and payments.
   await prisma.business.deleteMany({ where: { name: 'Print N Sign Studio (demo)' } });
 
   const business = await prisma.business.create({
@@ -63,6 +63,16 @@ async function main(): Promise<void> {
       { name: 'Mehta Clinic', stateCode: '06', phone: '+91 90000 00002' },
     ].map((data) => prisma.customer.create({ data: { ...data, businessId: business.id } })),
   );
+  // The catalogue the invoice form picks items from. Prices in paise, before GST.
+  const products = [
+    { name: 'Flex banner printing', kind: 'goods', code: '4911', unit: 'sq ft', unitPrice: 2_500, gstRate: 18 },
+    { name: 'Visiting cards (box of 100)', kind: 'goods', code: '4911', unit: 'box', unitPrice: 45_000, gstRate: 18 },
+    { name: 'Acrylic sign board', kind: 'goods', code: '3926', unit: 'pcs', unitPrice: 350_000, gstRate: 18 },
+    { name: 'Graphic design', kind: 'service', code: '998391', unit: 'hour', unitPrice: 80_000, gstRate: 18 },
+    { name: 'Sign installation', kind: 'service', code: '998729', unit: null, unitPrice: 150_000, gstRate: 18 },
+  ] as const;
+  await prisma.product.createMany({ data: products.map((p) => ({ ...p, businessId: business.id })) });
+
   const [sharma, gupta, delhiBakers, mehta] = customers as [
     (typeof customers)[number],
     (typeof customers)[number],
@@ -183,7 +193,10 @@ async function main(): Promise<void> {
     data: { nextInvoiceNumber: Math.max(...invoices.map((i) => i.sequence)) + 1 },
   });
 
-  console.log(`Seeded "${business.name}" with 1 user, ${customers.length} customers and ${invoices.length} invoices.`);
+  console.log(
+    `Seeded "${business.name}" with 1 user, ${customers.length} customers, ${products.length} products and ` +
+      `${invoices.length} invoices.`,
+  );
   console.log(
     demoPassword
       ? 'Sign in as owner@printnsign.example with the password from DEMO_PASSWORD.'

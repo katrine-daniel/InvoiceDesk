@@ -13,7 +13,10 @@ import {
   type BusinessProfile,
   type CreditNoteProblem,
   type CustomerRecord,
+  pageOf,
   type Invoice,
+  type ListProductsQuery,
+  type Product,
   type ISODate,
   type RecurringInvoice,
   type InvoiceState,
@@ -86,6 +89,13 @@ import {
   type QuotationStore,
   type StoredQuotation,
 } from '../src/quotations/quotation-store';
+import {
+  DUPLICATE_NAME,
+  PRODUCT_STORE,
+  type DuplicateName,
+  type ProductData,
+  type ProductStore,
+} from '../src/products/product-store';
 import {
   RECURRING_STORE,
   type RecurringData,
@@ -710,6 +720,55 @@ export class InMemoryRecurringStore implements RecurringStore {
   }
 }
 
+/** The same contract as PrismaProductStore, kept in memory; names are unique per business, ignoring case. */
+export class InMemoryProductStore implements ProductStore {
+  products = new Map<string, Product & { businessId: string }>();
+  private seq = 0;
+
+  private of(businessId: string) {
+    return [...this.products.values()].filter((p) => p.businessId === businessId);
+  }
+  private plain({ businessId: _b, ...product }: Product & { businessId: string }): Product {
+    return structuredClone(product);
+  }
+
+  async list(businessId: string, { search, kind, page, pageSize }: ListProductsQuery) {
+    const needle = search?.toLowerCase();
+    const rows = this.of(businessId)
+      .filter((p) => !kind || p.kind === kind)
+      .filter((p) => !needle || p.name.toLowerCase().includes(needle) || (p.code ?? '').includes(needle))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => this.plain(p));
+    return pageOf(rows.slice((page - 1) * pageSize, page * pageSize), rows.length, page, pageSize);
+  }
+  async get(businessId: string, id: string) {
+    const product = this.products.get(id);
+    return product && product.businessId === businessId ? this.plain(product) : null;
+  }
+  async nameTaken(businessId: string, name: string, exceptId?: string) {
+    return this.of(businessId).some((p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase());
+  }
+  async create(businessId: string, data: ProductData): Promise<Product | DuplicateName> {
+    if (this.of(businessId).some((p) => p.name === data.name)) return DUPLICATE_NAME;
+    const product = { ...structuredClone(data), id: `prd_${++this.seq}`, businessId };
+    this.products.set(product.id, product);
+    return this.plain(product);
+  }
+  async update(businessId: string, id: string, patch: Partial<ProductData>) {
+    const product = this.products.get(id);
+    if (!product || product.businessId !== businessId) return null;
+    if (patch.name !== undefined && this.of(businessId).some((p) => p.id !== id && p.name === patch.name))
+      return DUPLICATE_NAME;
+    Object.assign(product, structuredClone(patch));
+    return this.plain(product);
+  }
+  async delete(businessId: string, id: string) {
+    const product = this.products.get(id);
+    if (!product || product.businessId !== businessId) return false;
+    return this.products.delete(id);
+  }
+}
+
 export class InMemoryReminderStore implements ReminderStore {
   rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
   private seq = 0;
@@ -930,6 +989,7 @@ export interface TestApp {
   creditNotes: InMemoryCreditNoteStore;
   quotations: InMemoryQuotationStore;
   recurring: InMemoryRecurringStore;
+  products: InMemoryProductStore;
   reminders: InMemoryReminderStore;
   bank: InMemoryBankStore;
   mailer: FakeMailer;
@@ -951,6 +1011,7 @@ export async function createTestApp(
   const creditNotes = new InMemoryCreditNoteStore(invoiceStore, store);
   const quotations = new InMemoryQuotationStore(customers, invoiceStore);
   const recurring = new InMemoryRecurringStore(customers, invoiceStore);
+  const products = new InMemoryProductStore();
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
   const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
@@ -977,6 +1038,8 @@ export async function createTestApp(
     .useValue(quotations)
     .overrideProvider(RECURRING_STORE)
     .useValue(recurring)
+    .overrideProvider(PRODUCT_STORE)
+    .useValue(products)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
     .overrideProvider(BANK_STORE)
@@ -1005,6 +1068,7 @@ export async function createTestApp(
     creditNotes,
     quotations,
     recurring,
+    products,
     reminders,
     bank,
     mailer,

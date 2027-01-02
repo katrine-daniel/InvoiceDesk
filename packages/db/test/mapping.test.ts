@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   fromISODate,
   toCoreInvoice,
+  toCoreProduct,
   toCoreQuotation,
   toCoreRecurringInvoice,
   toISODate,
@@ -187,5 +188,13 @@ describe('toCoreRecurringInvoice', () => {
     });
     expect(r.items.map((i) => i.description)).toEqual(['A', 'B']);
     expect(toCoreRecurringInvoice({ ...row, nextDate: null, lastDate: null }).nextDate).toBeNull();
+  });
+});
+
+describe('toCoreProduct', () => {
+  it('keeps the fields and checks the GST rate', () => {
+    const row = { id: 'p_1', name: 'Kurta', kind: 'goods' as const, code: '6109', unit: 'pcs', unitPrice: 85_000 };
+    expect(toCoreProduct({ ...row, gstRate: 5 })).toEqual({ ...row, gstRate: 5 });
+    expect(() => toCoreProduct({ ...row, gstRate: 7 })).toThrow(/7%/);
   });
 });

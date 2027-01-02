@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { InvoiceForm } from '../../../../components/InvoiceForm';
 import { AppHeader, NeedsApi, Notice } from '../../../../components/ui';
 import { recurringToFormValues } from '../../../../lib/forms';
+import { catalogue } from '../../../../lib/catalogue';
 import { apiUrl, callApi } from '../../../../lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -11,10 +12,11 @@ export default async function EditRecurringPage({ params }: { params: Promise<{ 
   if (!apiUrl()) return <NeedsApi title="Edit recurring invoice" active="recurring" />;
   const { id } = await params;
   const here = `/recurring/${id}/edit`;
-  const [recurring, customers, business] = await Promise.all([
+  const [recurring, customers, business, products] = await Promise.all([
     callApi<RecurringInvoiceDetail>(here, `/recurring-invoices/${encodeURIComponent(id)}`),
     callApi<Page<CustomerListItem>>(here, '/customers?pageSize=100'),
     callApi<BusinessProfile>(here, '/business'),
+    catalogue(here),
   ]);
   if (!recurring.ok && recurring.status === 404) notFound();
   const failed = [recurring, customers, business].find((r) => !r.ok);
@@ -47,6 +49,7 @@ export default async function EditRecurringPage({ params }: { params: Promise<{ 
                   : [recurring.data.customer, ...customers.data.data]
               }
               businessStateCode={business.data.stateCode}
+              products={products}
               initial={recurringToFormValues(recurring.data)}
             />
           </>
