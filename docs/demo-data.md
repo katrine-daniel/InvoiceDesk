@@ -48,6 +48,8 @@ Products and services in the catalogue, to pick on the invoice form (prices befo
 | Graphic design              | service | 998391  | ₹800 per hour    |
 | Sign installation           | service | 998729  | ₹1,500           |
 
+Expenses of the last three months (dates counted back from the day you seed): rent of ₹18,000 each month, two electricity bills, fuel, a software subscription and printer paper, so the dashboard's expenses panel has something to show.
+
 Invoices (dates are counted from the day you seed, so every status is always present):
 
 | Number   | Customer         | Issued      | Status on the seed day    | Shows                                     |
@@ -66,4 +68,4 @@ The seed does not add vendor bills, bank statements or reminders already sent: u
 
 ### Running it again
 
-Seeding is safe to repeat: it first deletes the business named _Print N Sign Studio (demo)_ (with its users, customers, products, invoices and payments) and creates it again. No other business is touched, so a demo can live in the same database as real accounts. Do not share the demo password widely on such a database: the demo owner is an ordinary owner account of its own business.
+Seeding is safe to repeat: it first deletes the business named _Print N Sign Studio (demo)_ (with its users, customers, products, invoices, payments and expenses) and creates it again. No other business is touched, so a demo can live in the same database as real accounts. Do not share the demo password widely on such a database: the demo owner is an ordinary owner account of its own business.
