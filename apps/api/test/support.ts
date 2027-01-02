@@ -15,6 +15,9 @@ import {
   type CustomerRecord,
   pageOf,
   type Invoice,
+  type Expense,
+  type ListExpensesQuery,
+  expenseCategoryTotals,
   type ListProductsQuery,
   type Product,
   type ISODate,
@@ -89,6 +92,7 @@ import {
   type QuotationStore,
   type StoredQuotation,
 } from '../src/quotations/quotation-store';
+import { EXPENSE_STORE, type ExpenseData, type ExpenseStore } from '../src/expenses/expense-store';
 import {
   DUPLICATE_NAME,
   PRODUCT_STORE,
@@ -769,6 +773,69 @@ export class InMemoryProductStore implements ProductStore {
   }
 }
 
+/** The same contract as PrismaExpenseStore, kept in memory. */
+export class InMemoryExpenseStore implements ExpenseStore {
+  expenses = new Map<string, Expense & { businessId: string; seq: number }>();
+  private seq = 0;
+
+  private of(businessId: string) {
+    return [...this.expenses.values()].filter((e) => e.businessId === businessId);
+  }
+  private plain({ businessId: _b, seq: _s, ...expense }: Expense & { businessId: string; seq: number }): Expense {
+    return structuredClone(expense);
+  }
+
+  async list(businessId: string, { from, to, category, search, page, pageSize }: ListExpensesQuery) {
+    const needle = search?.toLowerCase();
+    const matching = this.of(businessId)
+      .filter((e) => (!from || e.date >= from) && (!to || e.date <= to) && (!category || e.category === category))
+      .filter(
+        (e) =>
+          !needle ||
+          (e.payee ?? '').toLowerCase().includes(needle) ||
+          (e.description ?? '').toLowerCase().includes(needle),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+    const byCategory = expenseCategoryTotals(matching);
+    return {
+      ...pageOf(
+        matching.slice((page - 1) * pageSize, page * pageSize).map((e) => this.plain(e)),
+        matching.length,
+        page,
+        pageSize,
+      ),
+      amount: byCategory.reduce((sum, c) => sum + c.amount, 0),
+      byCategory,
+    };
+  }
+  async listBetween(businessId: string, from: ISODate, to: ISODate) {
+    return this.of(businessId)
+      .filter((e) => e.date >= from && e.date <= to)
+      .map((e) => this.plain(e));
+  }
+  async get(businessId: string, id: string) {
+    const expense = this.expenses.get(id);
+    return expense && expense.businessId === businessId ? this.plain(expense) : null;
+  }
+  async create(businessId: string, data: ExpenseData) {
+    const seq = ++this.seq;
+    const expense = { ...structuredClone(data), id: `exp_${seq}`, businessId, seq };
+    this.expenses.set(expense.id, expense);
+    return this.plain(expense);
+  }
+  async update(businessId: string, id: string, patch: Partial<ExpenseData>) {
+    const expense = this.expenses.get(id);
+    if (!expense || expense.businessId !== businessId) return null;
+    Object.assign(expense, structuredClone(patch));
+    return this.plain(expense);
+  }
+  async delete(businessId: string, id: string) {
+    const expense = this.expenses.get(id);
+    if (!expense || expense.businessId !== businessId) return false;
+    return this.expenses.delete(id);
+  }
+}
+
 export class InMemoryReminderStore implements ReminderStore {
   rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
   private seq = 0;
@@ -990,6 +1057,7 @@ export interface TestApp {
   quotations: InMemoryQuotationStore;
   recurring: InMemoryRecurringStore;
   products: InMemoryProductStore;
+  expenses: InMemoryExpenseStore;
   reminders: InMemoryReminderStore;
   bank: InMemoryBankStore;
   mailer: FakeMailer;
@@ -1012,6 +1080,7 @@ export async function createTestApp(
   const quotations = new InMemoryQuotationStore(customers, invoiceStore);
   const recurring = new InMemoryRecurringStore(customers, invoiceStore);
   const products = new InMemoryProductStore();
+  const expenses = new InMemoryExpenseStore();
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
   const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
@@ -1040,6 +1109,8 @@ export async function createTestApp(
     .useValue(recurring)
     .overrideProvider(PRODUCT_STORE)
     .useValue(products)
+    .overrideProvider(EXPENSE_STORE)
+    .useValue(expenses)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
     .overrideProvider(BANK_STORE)
@@ -1069,6 +1140,7 @@ export async function createTestApp(
     quotations,
     recurring,
     products,
+    expenses,
     reminders,
     bank,
     mailer,
