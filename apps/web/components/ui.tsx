@@ -6,7 +6,8 @@ import { formatDate } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
 import { secondaryButton } from './styles';
 
-export type NavKey = 'dashboard' | 'invoices' | 'quotations' | 'customers' | 'bills' | 'reminders' | 'reports' | 'bank';
+export type NavKey =
+  'dashboard' | 'invoices' | 'quotations' | 'recurring' | 'customers' | 'bills' | 'reminders' | 'reports' | 'bank';
 
 /** Page header with the navigation, the demo badge or the sign-out button. */
 export function AppHeader({
@@ -39,6 +40,7 @@ export function AppHeader({
           {nav('/dashboard', 'Dashboard', 'dashboard')}
           {nav('/', 'Invoices', 'invoices')}
           {nav('/quotations', 'Quotations', 'quotations')}
+          {nav('/recurring', 'Recurring', 'recurring')}
           {nav('/customers', 'Customers', 'customers')}
           {nav('/bills', 'Bills', 'bills')}
           {nav('/reminders', 'Reminders', 'reminders')}
