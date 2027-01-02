@@ -14,7 +14,9 @@ import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import { saveInvoiceAction, type InvoiceFormState } from '../app/invoices/actions';
 import { saveQuotationAction } from '../app/quotations/actions';
+import { saveRecurringAction } from '../app/recurring/actions';
 import { EMPTY_ITEM, type InvoiceFormValues, type ItemRow } from '../lib/forms';
+import { ScheduleFields } from './ScheduleFields';
 import { dangerButton, inputClass, primaryButton, secondaryButton } from './styles';
 
 /** A typed row as an item for the live totals; half-typed rows are left out of the preview. */
@@ -46,6 +48,7 @@ const KINDS = {
     base: '/quotations',
     save: saveQuotationAction,
   },
+  recurring: { date: '', end: '', list: '/recurring', base: '/recurring', save: saveRecurringAction },
 } as const;
 
 export function InvoiceForm({
@@ -60,7 +63,10 @@ export function InvoiceForm({
   initial: InvoiceFormValues;
   customers: CustomerRecord[];
   businessStateCode: string;
-  /** A quotation uses the same form: `dueDate` is then the date it is valid until. */
+  /**
+   * A quotation uses the same form: `dueDate` is then the date it is valid until. A recurring invoice has a
+   * schedule instead of the two dates.
+   */
   kind?: keyof typeof KINDS;
 }) {
   const labels = KINDS[kind];
@@ -132,34 +138,44 @@ export function InvoiceForm({
             </p>
           )}
         </div>
-        <div>
-          <label htmlFor="issueDate" className="block text-sm font-medium text-slate-700">
-            {labels.date}
-          </label>
-          <input
-            id="issueDate"
-            name="issueDate"
-            type="date"
-            defaultValue={values.issueDate}
-            className={inputClass}
-            {...field('issueDate')}
+        {kind === 'recurring' ? (
+          <ScheduleFields
+            initial={values.schedule ?? { frequency: 'monthly', startDate: '', endDate: '', dueInDays: '15' }}
+            field={field}
+            error={error}
           />
-          {error('issueDate')}
-        </div>
-        <div>
-          <label htmlFor="dueDate" className="block text-sm font-medium text-slate-700">
-            {labels.end}
-          </label>
-          <input
-            id="dueDate"
-            name="dueDate"
-            type="date"
-            defaultValue={values.dueDate}
-            className={inputClass}
-            {...field('dueDate')}
-          />
-          {error('dueDate')}
-        </div>
+        ) : (
+          <>
+            <div>
+              <label htmlFor="issueDate" className="block text-sm font-medium text-slate-700">
+                {labels.date}
+              </label>
+              <input
+                id="issueDate"
+                name="issueDate"
+                type="date"
+                defaultValue={values.issueDate}
+                className={inputClass}
+                {...field('issueDate')}
+              />
+              {error('issueDate')}
+            </div>
+            <div>
+              <label htmlFor="dueDate" className="block text-sm font-medium text-slate-700">
+                {labels.end}
+              </label>
+              <input
+                id="dueDate"
+                name="dueDate"
+                type="date"
+                defaultValue={values.dueDate}
+                className={inputClass}
+                {...field('dueDate')}
+              />
+              {error('dueDate')}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
@@ -306,7 +322,7 @@ export function InvoiceForm({
 
       <div className="flex gap-3">
         <button type="submit" disabled={pending} className={primaryButton}>
-          {pending ? 'Saving…' : id ? 'Save changes' : 'Save draft'}
+          {pending ? 'Saving…' : id ? 'Save changes' : kind === 'recurring' ? 'Save schedule' : 'Save draft'}
         </button>
         <Link href={id ? `${labels.base}/${id}` : labels.list} className={secondaryButton}>
           Cancel

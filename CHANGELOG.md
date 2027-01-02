@@ -25,6 +25,7 @@ Everything below is planned to ship as **1.0.0**, the first release. No version 
 - Customer statements: opening balance, every sent invoice and payment in the period with the running balance, and the closing balance, on a page or as a PDF.
 - Credit notes against sent invoices (`CN-0001` onwards): lines at the invoice's GST rates, limited per rate and by the balance due, issued under the invoice lock. They lower the balance due, appear in the customer statement and take output tax back in the GST report and its exports. An invoice with credit notes cannot be cancelled.
 - Quotations (`QUO-0001` onwards) with the invoice's items and GST, a validity date (expired once past it), send, accept and decline, a PDF, and a one-time conversion into a draft invoice. The web app has quotation pages and reuses the invoice form.
+- Recurring invoices: weekly, monthly, quarterly or yearly schedules with an optional last date and days to pay, a preview of the coming invoices, pause and resume, and draft invoices written per schedule date by the daily jobs or on demand, never twice for the same date.
 
 #### Bills
 

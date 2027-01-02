@@ -14,6 +14,8 @@ import {
   type CreditNoteProblem,
   type CustomerRecord,
   type Invoice,
+  type ISODate,
+  type RecurringInvoice,
   type InvoiceState,
   type ListRemindersQuery,
   type PaymentProblem,
@@ -84,6 +86,13 @@ import {
   type QuotationStore,
   type StoredQuotation,
 } from '../src/quotations/quotation-store';
+import {
+  RECURRING_STORE,
+  type RecurringData,
+  type RecurringProgress,
+  type RecurringStore,
+  type StoredRecurring,
+} from '../src/recurring/recurring-store';
 import { MAILER, type Mailer, type OutgoingEmail } from '../src/reminders/mailer';
 import { REMINDER_STORE, type NewReminder, type ReminderStore } from '../src/reminders/reminder-store';
 import { setupSwagger } from '../src/swagger';
@@ -234,6 +243,8 @@ export class InMemoryInvoiceStore implements InvoiceStore {
   invoices = new Map<string, Invoice[]>();
   notes = new Map<string, string | null>();
   nextNumber = new Map<string, number>();
+  /** The schedule and schedule date of drafts written by recurring invoices, by invoice id. */
+  recurringLinks = new Map<string, { recurringInvoiceId: string; date: string }>();
   private seq = 0;
 
   constructor(
@@ -268,6 +279,14 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     return { invoice: this.withCustomerName(businessId, invoice), customer, notes: this.notes.get(id) ?? null };
   }
   async createInvoice(businessId: string, data: InvoiceData) {
+    const link = data.recurring;
+    if (
+      link &&
+      [...this.recurringLinks.values()].some(
+        (l) => l.recurringInvoiceId === link.recurringInvoiceId && l.date === link.date,
+      )
+    )
+      throw new Error('Unique constraint failed on (recurringInvoiceId, recurringDate)');
     const prefix = this.accounts.businesses.get(businessId)?.invoicePrefix ?? 'INV';
     const sequence = this.nextNumber.get(businessId) ?? 1;
     this.nextNumber.set(businessId, sequence + 1);
@@ -285,6 +304,7 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     };
     this.all(businessId).push(invoice);
     this.notes.set(invoice.id, data.notes);
+    if (link) this.recurringLinks.set(invoice.id, { ...link });
     return invoice.id;
   }
   async updateDraft(businessId: string, id: string, data: Partial<InvoiceData>) {
@@ -594,6 +614,102 @@ export class InMemoryQuotationStore implements QuotationStore {
 }
 
 /** The same contract as PrismaReminderStore, kept in memory. */
+/** The same contract as PrismaRecurringStore, kept in memory; drafts go through the invoice store. */
+export class InMemoryRecurringStore implements RecurringStore {
+  schedules = new Map<string, (RecurringInvoice & { businessId: string; notes: string | null })[]>();
+  private seq = 0;
+
+  constructor(
+    private readonly customers: InMemoryCustomerStore,
+    private readonly invoices: InMemoryInvoiceStore,
+  ) {}
+
+  private all(businessId: string) {
+    if (!this.schedules.has(businessId)) this.schedules.set(businessId, []);
+    return this.schedules.get(businessId)!;
+  }
+  private find(businessId: string, id: string) {
+    return this.all(businessId).find((r) => r.id === id);
+  }
+  private core(r: RecurringInvoice & { businessId: string; notes: string | null }): RecurringInvoice {
+    const { businessId: _b, notes: _n, ...rest } = r;
+    return structuredClone({ ...rest, customerName: this.customers.customers.get(r.customerId)?.name ?? '' });
+  }
+
+  async list(businessId: string, filter: { search?: string } = {}) {
+    const search = filter.search?.toLowerCase();
+    return this.all(businessId)
+      .map((r) => this.core(r))
+      .filter((r) => !search || r.customerName.toLowerCase().includes(search));
+  }
+  async get(businessId: string, id: string): Promise<StoredRecurring | null> {
+    const r = this.find(businessId, id);
+    const customer = r ? await this.customers.get(businessId, r.customerId) : null;
+    if (!r || !customer) return null;
+    const invoices = (this.invoices.invoices.get(businessId) ?? [])
+      .filter((i) => this.invoices.recurringLinks.get(i.id)?.recurringInvoiceId === id)
+      .map((i) => ({ id: i.id, number: i.number, issueDate: i.issueDate, state: i.state }))
+      .sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+    return { recurring: this.core(r), customer, notes: r.notes, invoices };
+  }
+  async create(businessId: string, data: RecurringData) {
+    const id = `rec_${++this.seq}`;
+    this.all(businessId).push({
+      ...structuredClone(data),
+      id,
+      businessId,
+      customerName: '',
+      paused: false,
+      lastDate: null,
+    });
+    return id;
+  }
+  async update(businessId: string, id: string, lastDate: ISODate | null, data: Partial<RecurringData>) {
+    const r = this.find(businessId, id);
+    if (!r || r.lastDate !== lastDate) return false;
+    Object.assign(r, structuredClone(data));
+    return true;
+  }
+  async setPaused(businessId: string, id: string, paused: boolean, nextDate: ISODate | null) {
+    const r = this.find(businessId, id);
+    if (!r || r.paused === paused) return false;
+    r.paused = paused;
+    r.nextDate = nextDate;
+    return true;
+  }
+  async delete(businessId: string, id: string) {
+    const list = this.all(businessId);
+    const index = list.findIndex((r) => r.id === id);
+    if (index === -1) return false;
+    list.splice(index, 1);
+    for (const [invoiceId, link] of this.invoices.recurringLinks) {
+      if (link.recurringInvoiceId === id) this.invoices.recurringLinks.delete(invoiceId);
+    }
+    return true;
+  }
+  async listDue(today: ISODate) {
+    return [...this.schedules.values()]
+      .flat()
+      .filter((r) => !r.paused && r.nextDate !== null && r.nextDate <= today)
+      .map((r) => ({ businessId: r.businessId, id: r.id }));
+  }
+  async generate(
+    businessId: string,
+    id: string,
+    expectedNext: ISODate,
+    drafts: InvoiceData[],
+    progress: RecurringProgress,
+  ) {
+    const r = this.find(businessId, id);
+    if (!r || r.paused || r.nextDate !== expectedNext) return null;
+    r.nextDate = progress.nextDate;
+    r.lastDate = progress.lastDate;
+    const ids: string[] = [];
+    for (const draft of drafts) ids.push(await this.invoices.createInvoice(businessId, draft));
+    return ids;
+  }
+}
+
 export class InMemoryReminderStore implements ReminderStore {
   rows: (ReminderRecord & { businessId: string; attempts: number })[] = [];
   private seq = 0;
@@ -813,6 +929,7 @@ export interface TestApp {
   payments: InMemoryPaymentStore;
   creditNotes: InMemoryCreditNoteStore;
   quotations: InMemoryQuotationStore;
+  recurring: InMemoryRecurringStore;
   reminders: InMemoryReminderStore;
   bank: InMemoryBankStore;
   mailer: FakeMailer;
@@ -833,6 +950,7 @@ export async function createTestApp(
   const payments = new InMemoryPaymentStore(invoiceStore, store);
   const creditNotes = new InMemoryCreditNoteStore(invoiceStore, store);
   const quotations = new InMemoryQuotationStore(customers, invoiceStore);
+  const recurring = new InMemoryRecurringStore(customers, invoiceStore);
   const reminders = new InMemoryReminderStore(invoiceStore, customers);
   const bank = new InMemoryBankStore(store, invoiceStore, payments);
   const mailer = new FakeMailer();
@@ -857,6 +975,8 @@ export async function createTestApp(
     .useValue(creditNotes)
     .overrideProvider(QUOTATION_STORE)
     .useValue(quotations)
+    .overrideProvider(RECURRING_STORE)
+    .useValue(recurring)
     .overrideProvider(REMINDER_STORE)
     .useValue(reminders)
     .overrideProvider(BANK_STORE)
@@ -884,6 +1004,7 @@ export async function createTestApp(
     payments,
     creditNotes,
     quotations,
+    recurring,
     reminders,
     bank,
     mailer,

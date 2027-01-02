@@ -2,6 +2,7 @@ import { todayIn, type ISODate } from '@invoicedesk/shared';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { ACCOUNT_STORE, type AccountStore } from '../auth/account-store';
 import { CLOCK } from '../auth/auth.service';
+import { RecurringService } from '../recurring/recurring.service';
 import { RemindersService } from './reminders.service';
 
 /** When the daily jobs run, read from the environment once at start-up. */
@@ -33,9 +34,9 @@ export function hourIn(timeZone: string, now: Date): number {
 type Clock = () => Date;
 
 /**
- * Runs the daily jobs once a day after the configured hour: payment reminders for every business, and
- * removal of expired refresh tokens. A restart may run them again the same day; the reminder table's unique
- * index makes that harmless.
+ * Runs the daily jobs once a day after the configured hour: the drafts recurring invoices owe, payment
+ * reminders for every business, and removal of expired refresh tokens. A restart may run them again the same
+ * day; the unique indexes on reminders and on recurring invoice dates make that harmless.
  */
 @Injectable()
 export class DailyJobs implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -47,13 +48,14 @@ export class DailyJobs implements OnApplicationBootstrap, OnApplicationShutdown 
   constructor(
     @Inject(SCHEDULER_CONFIG) private readonly config: SchedulerConfig,
     @Inject(RemindersService) private readonly reminders: RemindersService,
+    @Inject(RecurringService) private readonly recurring: RecurringService,
     @Inject(ACCOUNT_STORE) private readonly accounts: AccountStore,
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
   onApplicationBootstrap(): void {
     if (!this.config.enabled) return;
-    this.logger.log(`Daily jobs on: reminders from ${this.config.hour}:00 India time`);
+    this.logger.log(`Daily jobs on: recurring invoices and reminders from ${this.config.hour}:00 India time`);
     void this.tick();
     this.timer = setInterval(() => void this.tick(), this.config.checkEveryMs);
     this.timer.unref();
@@ -80,6 +82,11 @@ export class DailyJobs implements OnApplicationBootstrap, OnApplicationShutdown 
 
   private async runJobs(today: ISODate, now: Date): Promise<void> {
     try {
+      const drafts = await this.recurring.runAll(today);
+      this.logger.log(
+        `Recurring invoices for ${today}: ${drafts.invoices} drafts from ${drafts.schedules} schedules, ` +
+          `${drafts.failed} failed`,
+      );
       const r = await this.reminders.runAll(today);
       this.logger.log(
         `Reminders for ${today}: ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped (${r.businesses} businesses)`,

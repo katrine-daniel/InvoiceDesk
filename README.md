@@ -23,9 +23,10 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 | Customer statements | A ledger per customer with opening and closing balance for any period, as a page or a PDF         |
 | Credit notes        | Take part of a sent invoice back at its GST rates; lowers the balance, the GST report and ledger  |
 | Quotations          | Priced offers with GST and a validity date, as a PDF; accept or decline, then convert to invoice  |
+| Recurring invoices  | Weekly, monthly, quarterly or yearly drafts for a customer, previewed and never written twice     |
 | Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
 
-Planned next: recurring invoices, a product catalogue, expenses, CSV import and export (see the roadmap below).
+Planned next: a product catalogue, expenses, CSV import and export (see the roadmap below).
 
 ## Project layout
 
@@ -136,6 +137,15 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `POST /api/quotations/:id/decline`             | owner, accountant | Sent → declined                                                                                                   |
 | `POST /api/quotations/:id/convert`             | owner, accountant | Sent or accepted → converted; returns `{ invoiceId }` of a new draft invoice with the same items                  |
 | `DELETE /api/quotations/:id`                   | owner, accountant | Delete a draft                                                                                                    |
+| `GET /api/recurring-invoices`                  | signed in         | Schedules, active first, with `status` (active, paused, finished), `search` by customer, pages                    |
+| `GET /api/recurring-invoices/:id`              | signed in         | One schedule with items, totals, the next six invoices and the invoices it wrote                                  |
+| `POST /api/recurring-invoices`                 | owner, accountant | New schedule: `customerId`, `frequency`, `startDate`, `endDate`, `dueInDays`, `notes`, `items`                    |
+| `PATCH /api/recurring-invoices/:id`            | owner, accountant | Change a schedule; dates that already have an invoice are not written again                                       |
+| `POST /api/recurring-invoices/:id/pause`       | owner, accountant | Pause a schedule                                                                                                  |
+| `POST /api/recurring-invoices/:id/resume`      | owner, accountant | Resume from today; dates missed while paused are skipped                                                          |
+| `POST /api/recurring-invoices/:id/generate`    | owner, accountant | Write the drafts this schedule owes by today; returns `{ invoiceIds }`                                            |
+| `POST /api/recurring-invoices/generate`        | owner, accountant | Write the drafts every active schedule owes by today                                                              |
+| `DELETE /api/recurring-invoices/:id`           | owner, accountant | Delete a schedule; the invoices it wrote stay                                                                     |
 | `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages                                     |
 | `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                                          |
 | `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                                                    |
@@ -178,6 +188,13 @@ Interactive API docs (Swagger UI) are at http://localhost:4000/docs, and the Ope
 - The customer's answer is recorded as accepted or declined. An expired quotation can be declined but not accepted or converted.
 - **Convert** turns a sent or accepted quotation into a draft invoice with the same customer, items and notes, dated today and due in 15 days; the place of supply is worked out again. It happens in one transaction and only once, so a quotation never makes two invoices.
 
+#### How recurring invoices work
+
+- A schedule repeats every week, month, quarter or year from its start date, until an optional last date. Dates are always counted from the start, so a schedule started on 31 January runs on 28 February and then 31 March.
+- Each date becomes one **draft** invoice with the schedule's customer, items and notes, dated that day and due `dueInDays` later (15 by default); the place of supply is worked out again each time. Drafts are checked and sent like any other invoice.
+- The daily jobs write the drafts that are due (when `REMINDERS_ENABLED=true`), and the **Write due drafts** buttons do the same at any time. A run moves the schedule's next date in the same transaction that writes the drafts, and each invoice carries its schedule date under a unique index, so overlapping runs never write a date twice. A schedule that fell behind catches up at most 12 dates per run.
+- Pausing stops the drafts; resuming starts from today and skips the dates missed in between. Editing a schedule applies to the next dates only. Deleting a schedule keeps the invoices it wrote.
+
 #### How payments and reminders work
 
 - A payment can be recorded only on a **sent** invoice, dated between the invoice date and today, and for no more than the balance due (overpayments are refused; refunds are out of scope). Methods: cash, UPI, bank transfer, cheque, card, other.
@@ -187,7 +204,7 @@ Interactive API docs (Swagger UI) are at http://localhost:4000/docs, and the Ope
 - Payment status is never stored: partially paid, paid, due and overdue follow from the payments and the date, so they change the moment a payment is recorded or removed. An invoice with payments cannot be cancelled.
 - **Reminders** go to customers with an email address 3 days before the due date, on the due date, and 1, 7, 15 and 30 days after it, then every 30 days while unpaid. If the job misses days, only the latest step is sent, not every missed one.
 - Each reminder is a row with a unique (invoice, step) key that is **claimed before the email is sent**, so overlapping runs (a manual run during the daily one, two API instances, a restart) never send the same reminder twice. A failed send is marked `failed` with the reason and tried again on the next run.
-- With `REMINDERS_ENABLED=true` the API checks every 10 minutes and runs the daily jobs once a day from `REMINDER_HOUR` (India time): reminders for every business, and removal of expired refresh tokens.
+- With `REMINDERS_ENABLED=true` the API checks every 10 minutes and runs the daily jobs once a day from `REMINDER_HOUR` (India time): the drafts recurring invoices owe, reminders for every business, and removal of expired refresh tokens.
 - Without `SMTP_HOST`, emails are written to the API log, which is the default for local development. Any SMTP server works, including a free test inbox such as [Ethereal](https://ethereal.email) or a local [Mailpit](https://mailpit.axllent.org); no paid service is needed.
 
 #### How the GST report works
@@ -237,6 +254,7 @@ Pages:
 | `/reminders`               | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                                                           |
 | `/dashboard`               | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                                                              |
 | `/quotations`              | Quotations with status tabs and search; new, edit, and a page per quotation with send, accept, decline, convert to invoice and PDF download                                                                                 |
+| `/recurring`               | Recurring invoice schedules with status tabs and search, a button to write due drafts; new and edit with a preview of the first dates, and a page per schedule with pause, resume, the coming invoices and those written    |
 | `/reports`                 | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                                                        |
 | `/bank`                    | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                                                             |
 

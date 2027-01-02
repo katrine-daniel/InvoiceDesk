@@ -1,7 +1,14 @@
 import { balanceDue, invoiceStatus, invoiceTotals } from '@invoicedesk/shared';
 import { Prisma } from '../src/generated/prisma/client';
 import { describe, expect, it } from 'vitest';
-import { fromISODate, toCoreInvoice, toCoreQuotation, toISODate, type InvoiceWithDetails } from '../src/mapping';
+import {
+  fromISODate,
+  toCoreInvoice,
+  toCoreQuotation,
+  toCoreRecurringInvoice,
+  toISODate,
+  type InvoiceWithDetails,
+} from '../src/mapping';
 
 function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
   return {
@@ -14,6 +21,8 @@ function row(overrides: Partial<InvoiceWithDetails> = {}): InvoiceWithDetails {
     supplyType: 'intra_state',
     state: 'sent',
     notes: null,
+    recurringInvoiceId: null,
+    recurringDate: null,
     createdAt: new Date('2026-12-01T05:00:00Z'),
     updatedAt: new Date('2026-12-01T05:00:00Z'),
     customer: { name: 'Gupta Hardware' },
@@ -140,5 +149,43 @@ describe('toCoreQuotation', () => {
       ['A', 1],
       ['B', 2.5],
     ]);
+  });
+});
+
+describe('toCoreRecurringInvoice', () => {
+  const row = {
+    id: 'r_1',
+    businessId: 'biz_1',
+    customerId: 'cus_1',
+    frequency: 'monthly' as const,
+    startDate: fromISODate('2027-01-31'),
+    endDate: null,
+    dueInDays: 10,
+    supplyType: 'intra_state' as const,
+    notes: null,
+    paused: false,
+    nextDate: fromISODate('2027-02-28'),
+    lastDate: fromISODate('2027-01-31'),
+    createdAt: new Date('2027-01-01T05:00:00Z'),
+    updatedAt: new Date('2027-01-01T05:00:00Z'),
+    customer: { name: 'Gupta Hardware' },
+    items: [
+      { position: 2, description: 'B', quantity: new Prisma.Decimal('2'), unitPrice: 100, gstRate: 5, discount: 0 },
+      { position: 1, description: 'A', quantity: new Prisma.Decimal('1'), unitPrice: 200, gstRate: 18, discount: 0 },
+    ],
+  };
+
+  it('maps dates, empty dates as null and items in printed order', () => {
+    const r = toCoreRecurringInvoice(row);
+    expect(r).toMatchObject({
+      frequency: 'monthly',
+      startDate: '2027-01-31',
+      endDate: null,
+      nextDate: '2027-02-28',
+      lastDate: '2027-01-31',
+      customerName: 'Gupta Hardware',
+    });
+    expect(r.items.map((i) => i.description)).toEqual(['A', 'B']);
+    expect(toCoreRecurringInvoice({ ...row, nextDate: null, lastDate: null }).nextDate).toBeNull();
   });
 });

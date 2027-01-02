@@ -34,6 +34,8 @@ export interface InvoiceData {
   supplyType: SupplyType;
   notes: string | null;
   items: Required<InvoiceItem>[];
+  /** Set on a draft written by a recurring schedule: the schedule and the schedule date it stands for. */
+  recurring?: { recurringInvoiceId: string; date: ISODate };
 }
 
 /**
@@ -105,6 +107,12 @@ export async function insertDraftInvoice(
       state: 'draft',
       notes: data.notes,
       items: { create: itemRows(data.items) },
+      ...(data.recurring
+        ? {
+            recurringInvoiceId: data.recurring.recurringInvoiceId,
+            recurringDate: fromISODate(data.recurring.date),
+          }
+        : {}),
     },
     select: { id: true },
   });

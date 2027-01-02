@@ -477,3 +477,25 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 - Quotations are not emailed to customers; "sent" is recorded by hand.
 - Quotations have no e2e test yet (planned with 15c).
 - The step 11b, 10b and 10a open issues still apply.
+
+## Step 12a — Recurring invoices ✅
+
+**Date:** 2027-01-02
+
+### Built
+
+- Shared `recurring.ts`: weekly, monthly, quarterly and yearly schedules with an optional last date, dates always counted from the start date (31 January → 28 February → 31 March; `addMonths` added to the date helpers), `nextOccurrence`, `dueOccurrences` (at most 12 per run), a preview of the coming invoices with due dates, active / paused / finished status, `recurringActionProblem`, request schemas reusing the invoice item rules, list filtering and views.
+- Database: `RecurringInvoice` and `RecurringInvoiceItem` tables with `nextDate` and `lastDate`, and `Invoice.recurringInvoiceId` + `recurringDate` under a unique index, so a schedule date can never become two invoices (migration `20270102000000_recurring_invoices`).
+- API: `/api/recurring-invoices` list, get (with the next six invoices and the invoices written), create, edit (the next date is worked out again after the latest draft), pause, resume (from today, skipping missed dates), delete (invoices stay), `generate` for one schedule and for all due schedules of the business. A run moves the schedule's next date in the same transaction that writes the drafts, guarded by the expected next date. The daily jobs write the due drafts of every business before sending reminders.
+- Web: `/recurring` (status tabs, search, "Write due drafts now"), new and edit pages reusing the invoice form with a schedule section and a live preview of the first three dates, a detail page with the actions, the coming invoices and links to the invoices written, and a Recurring link in the navigation.
+
+### Tests
+
+`npm test` 410 (API 155, shared 164, web 85, db 6): schedule date rules (month ends, leap years, end dates, catch-up limit), requests and views, the mapping, API tests for GST, one draft per date and nothing on a second run, finishing, pause and resume, edits after drafts, business-wide and daily runs, listing, deletion, roles and isolation, and web tests for the form, the preview and the list. Format, build, lint and typecheck pass. The migration was generated with `prisma migrate diff` and not run against a database in this run; the pages were not opened in a browser.
+
+### Open issues
+
+- Drafts are written but not sent automatically; each one is checked and sent by hand.
+- Editing a schedule does not change drafts it already wrote.
+- Recurring invoices are not in the demo data and have no e2e test yet (e2e planned with 15c).
+- The step 11c, 11b, 10b and 10a open issues still apply.

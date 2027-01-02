@@ -11,6 +11,7 @@ import { InvoicesModule } from './invoices/invoices.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuotationsModule } from './quotations/quotations.module';
+import { RecurringModule } from './recurring/recurring.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
@@ -26,6 +27,7 @@ import { UsersModule } from './users/users.module';
     PaymentsModule,
     CreditNotesModule,
     QuotationsModule,
+    RecurringModule,
     BillsModule,
     RemindersModule,
     ReportsModule,

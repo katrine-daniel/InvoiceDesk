@@ -2,6 +2,7 @@ import { todayIn } from '@invoicedesk/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadMailConfig } from '../src/reminders/mailer';
 import { RemindersService } from '../src/reminders/reminders.service';
+import { RecurringService } from '../src/recurring/recurring.service';
 import { DailyJobs, hourIn, loadSchedulerConfig } from '../src/reminders/scheduler';
 import { createTestApp, registerBusiness, testConfig, type TestApp } from './support';
 
@@ -158,8 +159,21 @@ describe('reminder runs', () => {
 });
 
 describe('daily jobs', () => {
-  it('runs reminders for every business once a day after the set hour and clears expired tokens', async () => {
+  it('runs recurring invoices and reminders for every business once a day after the set hour', async () => {
     await sentInvoice('Patil Boutique', 'accounts@patil.example', -1);
+    const customer = (await t.http().post('/api/customers').set(owner).send({ name: 'Monthly Co', stateCode: '27' }))
+      .body;
+    const recurring = await t
+      .http()
+      .post('/api/recurring-invoices')
+      .set(owner)
+      .send({
+        customerId: customer.id,
+        frequency: 'monthly',
+        startDate: todayIn(),
+        items: [{ description: 'Retainer', quantity: 1, unitPrice: 100_000, gstRate: 18 }],
+      })
+      .expect(201);
     await sentInvoice('Delhi Fabrics', 'delhi@example.com', -1, other);
     const expired = [...t.store.tokens.values()][0]!;
     expired.expiresAt = new Date('2000-01-01T00:00:00Z');
@@ -168,6 +182,7 @@ describe('daily jobs', () => {
     const jobs = new DailyJobs(
       { enabled: true, hour: 9, checkEveryMs: 60_000 },
       t.app.get(RemindersService),
+      t.app.get(RecurringService),
       t.store,
       () => t.clock.now,
     );
@@ -179,6 +194,9 @@ describe('daily jobs', () => {
     expect(await jobs.tick()).toBe(true);
     expect(t.mailer.sent.map((m) => m.to).sort()).toEqual(['accounts@patil.example', 'delhi@example.com']);
     expect(t.store.tokens.size).toBe(tokensBefore - 1);
+    const schedule = await t.http().get(`/api/recurring-invoices/${recurring.body.id}`).set(owner).expect(200);
+    expect(schedule.body.invoices).toHaveLength(1);
+    expect(schedule.body.lastDate).toBe(todayIn());
     expect(await jobs.tick()).toBe(false);
     expect(t.mailer.sent).toHaveLength(2);
   });
