@@ -2,14 +2,17 @@ import {
   createCustomerSchema,
   createInvoiceSchema,
   createQuotationSchema,
+  createRecurringSchema,
   fieldErrors,
   rupeesToPaise,
   type CreateCustomerInput,
   type CreateInvoiceInput,
   type CreateQuotationInput,
+  type CreateRecurringInput,
   type CustomerRecord,
   type InvoiceDetail,
   type QuotationDetail,
+  type RecurringInvoiceDetail,
 } from '@invoicedesk/shared';
 
 /**
@@ -28,12 +31,22 @@ export interface ItemRow {
 
 export const EMPTY_ITEM: ItemRow = { description: '', quantity: '1', unitPrice: '', gstRate: '18', discount: '' };
 
+/** The schedule part of the recurring invoice form, as typed. */
+export interface ScheduleValues {
+  frequency: string;
+  startDate: string;
+  endDate: string;
+  dueInDays: string;
+}
+
 export interface InvoiceFormValues {
   customerId: string;
   issueDate: string;
   dueDate: string;
   notes: string;
   items: ItemRow[];
+  /** Only on the recurring invoice form, which has a schedule instead of the two dates. */
+  schedule?: ScheduleValues;
 }
 
 export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
@@ -65,6 +78,16 @@ export function invoiceFormValues(form: FormData): InvoiceFormValues {
     notes: text(form, 'notes'),
     // Rows left completely empty are ignored rather than reported.
     items: items.filter((row) => row.description.trim() || row.unitPrice.trim() || row.discount.trim()),
+    ...(form.has('frequency')
+      ? {
+          schedule: {
+            frequency: text(form, 'frequency'),
+            startDate: text(form, 'startDate'),
+            endDate: text(form, 'endDate'),
+            dueInDays: text(form, 'dueInDays'),
+          },
+        }
+      : {}),
   };
 }
 
@@ -83,6 +106,17 @@ function numberOrNaN(value: string): number {
   return cleaned === '' ? Number.NaN : Number(cleaned);
 }
 
+/** Typed item rows as the API's items: amounts in paise, and NaN where a number was not typed. */
+function itemInputs(rows: ItemRow[]) {
+  return rows.map((row) => ({
+    description: row.description,
+    quantity: numberOrNaN(row.quantity),
+    unitPrice: paiseOrNaN(row.unitPrice, undefined),
+    gstRate: numberOrNaN(row.gstRate),
+    discount: paiseOrNaN(row.discount, 0),
+  }));
+}
+
 /** Converts typed values into the API's request, checked with the same schema the API uses. */
 export function parseInvoiceForm(values: InvoiceFormValues): Parsed<CreateInvoiceInput> {
   const candidate = {
@@ -90,13 +124,7 @@ export function parseInvoiceForm(values: InvoiceFormValues): Parsed<CreateInvoic
     issueDate: values.issueDate,
     dueDate: values.dueDate,
     notes: values.notes,
-    items: values.items.map((row) => ({
-      description: row.description,
-      quantity: numberOrNaN(row.quantity),
-      unitPrice: paiseOrNaN(row.unitPrice, undefined),
-      gstRate: numberOrNaN(row.gstRate),
-      discount: paiseOrNaN(row.discount, 0),
-    })),
+    items: itemInputs(values.items),
   };
   const parsed = createInvoiceSchema.safeParse(candidate);
   if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
@@ -113,13 +141,7 @@ export function parseQuotationForm(values: InvoiceFormValues): Parsed<CreateQuot
     issueDate: values.issueDate,
     validUntil: values.dueDate,
     notes: values.notes,
-    items: values.items.map((row) => ({
-      description: row.description,
-      quantity: numberOrNaN(row.quantity),
-      unitPrice: paiseOrNaN(row.unitPrice, undefined),
-      gstRate: numberOrNaN(row.gstRate),
-      discount: paiseOrNaN(row.discount, 0),
-    })),
+    items: itemInputs(values.items),
   };
   const parsed = createQuotationSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -133,7 +155,37 @@ export function parseQuotationForm(values: InvoiceFormValues): Parsed<CreateQuot
   return { ok: true, data: parsed.data };
 }
 
+/** The recurring invoice form: the schedule fields and the items, checked with the API's schema. */
+export function parseRecurringForm(values: InvoiceFormValues): Parsed<CreateRecurringInput> {
+  const schedule = values.schedule ?? { frequency: '', startDate: '', endDate: '', dueInDays: '' };
+  const candidate = {
+    customerId: values.customerId,
+    frequency: schedule.frequency,
+    startDate: schedule.startDate,
+    endDate: schedule.endDate,
+    dueInDays: numberOrNaN(schedule.dueInDays),
+    notes: values.notes,
+    items: itemInputs(values.items),
+  };
+  const parsed = createRecurringSchema.safeParse(candidate);
+  if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
+  return { ok: true, data: parsed.data };
+}
+
 const rupees = (paise: number) => (paise / 100).toFixed(2);
+
+/** An existing schedule as form values, for its edit page. */
+export function recurringToFormValues(recurring: RecurringInvoiceDetail): InvoiceFormValues {
+  return {
+    ...invoiceToFormValues({ ...recurring, issueDate: '', dueDate: '' }),
+    schedule: {
+      frequency: recurring.frequency,
+      startDate: recurring.startDate,
+      endDate: recurring.endDate ?? '',
+      dueInDays: String(recurring.dueInDays),
+    },
+  };
+}
 
 /** An existing quotation as form values, for its edit page. */
 export function quotationToFormValues(quotation: QuotationDetail): InvoiceFormValues {
