@@ -27,6 +27,7 @@ Everything below is planned to ship as **1.0.0**, the first release. No version 
 - Quotations (`QUO-0001` onwards) with the invoice's items and GST, a validity date (expired once past it), send, accept and decline, a PDF, and a one-time conversion into a draft invoice. The web app has quotation pages and reuses the invoice form.
 - Recurring invoices: weekly, monthly, quarterly or yearly schedules with an optional last date and days to pay, a preview of the coming invoices, pause and resume, and draft invoices written per schedule date by the daily jobs or on demand, never twice for the same date.
 - Product and service catalogue: goods with 4, 6 or 8 digit HSN codes and services with SACs, a unit, a default price and GST rate, unique names per business, and an “Add from catalogue” picker on the invoice, quotation and recurring forms. The demo data has a small catalogue.
+- Expenses outside purchase bills in twelve categories (rent, salaries, utilities, travel and more), with the payment method, payee and a note, never dated in the future. The expense list shows a month's total and the largest categories; the dashboard counts expenses as money out and shows monthly totals. The demo data has three months of expenses.
 
 #### Bills
 

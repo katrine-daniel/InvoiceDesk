@@ -24,7 +24,7 @@ type Item = [description: string, quantity: string, unitPriceRupees: number, gst
 type Pay = [daysFromToday: number, rupees: number, method: PaymentMethod];
 
 async function main(): Promise<void> {
-  // Deleting the business cascades to its users, customers, products, invoices, items and payments.
+  // Deleting the business cascades to its users, customers, products, invoices, items, payments and expenses.
   await prisma.business.deleteMany({ where: { name: 'Print N Sign Studio (demo)' } });
 
   const business = await prisma.business.create({
@@ -187,6 +187,19 @@ async function main(): Promise<void> {
     });
   }
 
+  // Expenses of the last three months, so the dashboard shows where money goes. Amounts in paise.
+  const expenses = [
+    { date: day(-75), category: 'rent', amount: 18_000_00, method: 'bank_transfer', payee: 'Shop owner' },
+    { date: day(-45), category: 'rent', amount: 18_000_00, method: 'bank_transfer', payee: 'Shop owner' },
+    { date: day(-15), category: 'rent', amount: 18_000_00, method: 'bank_transfer', payee: 'Shop owner' },
+    { date: day(-40), category: 'utilities', amount: 3_450_00, method: 'upi', description: 'Electricity' },
+    { date: day(-10), category: 'utilities', amount: 3_120_00, method: 'upi', description: 'Electricity' },
+    { date: day(-20), category: 'travel', amount: 1_800_00, method: 'cash', description: 'Fuel for site visits' },
+    { date: day(-5), category: 'software', amount: 999_00, method: 'card', payee: 'Design software' },
+    { date: day(-2), category: 'office', amount: 640_00, method: 'cash', description: 'Printer paper' },
+  ] as const;
+  await prisma.expense.createMany({ data: expenses.map((e) => ({ ...e, businessId: business.id })) });
+
   // The next invoice created in the app continues the demo's numbering.
   await prisma.business.update({
     where: { id: business.id },
@@ -194,8 +207,8 @@ async function main(): Promise<void> {
   });
 
   console.log(
-    `Seeded "${business.name}" with 1 user, ${customers.length} customers, ${products.length} products and ` +
-      `${invoices.length} invoices.`,
+    `Seeded "${business.name}" with 1 user, ${customers.length} customers, ${products.length} products, ` +
+      `${invoices.length} invoices and ${expenses.length} expenses.`,
   );
   console.log(
     demoPassword

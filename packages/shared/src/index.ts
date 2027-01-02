@@ -19,3 +19,4 @@ export * from './credit-notes';
 export * from './quotations';
 export * from './recurring';
 export * from './products';
+export * from './expenses';

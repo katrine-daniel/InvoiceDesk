@@ -41,6 +41,7 @@ model Business {
   quotations           Quotation[]
   recurringInvoices    RecurringInvoice[]
   products             Product[]
+  expenses             Expense[]
 }
 
 enum UserRole {
@@ -327,6 +328,40 @@ enum PaymentMethod {
   cheque
   card
   other
+}
+
+enum ExpenseCategory {
+  rent
+  salaries
+  utilities
+  travel
+  office
+  marketing
+  software
+  professional_fees
+  bank_charges
+  repairs
+  taxes
+  other
+}
+
+/// Money spent outside purchase bills (rent, salaries, travel, fees), with a category for the dashboard.
+model Expense {
+  id          String          @id @default(cuid())
+  businessId  String
+  business    Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// The day it was paid; never in the future.
+  date        DateTime        @db.Date
+  category    ExpenseCategory
+  /// What was paid, in paise, including any tax.
+  amount      Int
+  method      PaymentMethod
+  payee       String?
+  description String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([businessId, date])
 }
 
 /// Money received against a sent invoice. Recorded in a transaction that locks the invoice row, so two

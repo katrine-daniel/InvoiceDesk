@@ -1,7 +1,7 @@
 import type { CashFlowMonth, OverdueCustomer } from '@invoicedesk/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CashFlowChart, OverdueCustomersChart } from '../components/Charts';
+import { CashFlowChart, ExpensesChart, OverdueCustomersChart } from '../components/Charts';
 import { barPercent, monthLabel, parseDashboardForm } from '../lib/dashboard';
 
 describe('dashboard form', () => {
@@ -88,5 +88,34 @@ describe('charts', () => {
     expect(html).toContain('width:25%');
     expect(html).toContain('1 invoice · oldest 1 day overdue');
     expect(renderToStaticMarkup(<OverdueCustomersChart customers={[]} />)).toContain('Nothing is overdue.');
+  });
+});
+
+describe('expenses chart', () => {
+  it('shows each month as a bar linking to its expenses, and the largest categories', () => {
+    const html = renderToStaticMarkup(
+      <ExpensesChart
+        expenses={{
+          total: 30_000_00,
+          byMonth: [
+            { month: '2026-11', amount: 5_000_00 },
+            { month: '2026-12', amount: 25_000_00 },
+          ],
+          byCategory: [
+            { category: 'rent', amount: 25_000_00, count: 1 },
+            { category: 'travel', amount: 5_000_00, count: 3 },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('href="/expenses?month=2026-12"');
+    expect(html).toContain('width:20%');
+    expect(html).toContain('Rent');
+    expect(html).toContain('Travel and fuel');
+  });
+
+  it('says when there were no expenses', () => {
+    const html = renderToStaticMarkup(<ExpensesChart expenses={{ total: 0, byMonth: [], byCategory: [] }} />);
+    expect(html).toContain('No expenses in this period.');
   });
 });

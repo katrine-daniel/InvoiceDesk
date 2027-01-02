@@ -42,6 +42,8 @@ describe('API docs', () => {
       '/api/customers/{id}',
       '/api/customers/{id}/statement',
       '/api/customers/{id}/statement/pdf',
+      '/api/expenses',
+      '/api/expenses/{id}',
       '/api/health',
       '/api/invoices',
       '/api/invoices/summary',

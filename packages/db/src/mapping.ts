@@ -1,5 +1,6 @@
 import {
   GST_RATES,
+  type Expense as CoreExpense,
   type GstRate,
   type Invoice as CoreInvoice,
   type Product as CoreProduct,
@@ -10,6 +11,7 @@ import type {
   CreditNote,
   CreditNoteItem,
   Customer,
+  Expense,
   Invoice,
   InvoiceItem,
   Payment,
@@ -178,4 +180,20 @@ export const productFields = {
 /** Converts a database product into the catalogue's plain shape. */
 export function toCoreProduct(row: Pick<Product, keyof typeof productFields>): CoreProduct {
   return { ...row, gstRate: toGstRate(row.gstRate) };
+}
+
+/** The expense columns `toCoreExpense` reads. */
+export const expenseFields = {
+  id: true,
+  date: true,
+  category: true,
+  amount: true,
+  method: true,
+  payee: true,
+  description: true,
+} satisfies Prisma.ExpenseSelect;
+
+/** Converts a database expense into the plain shape used by the expense rules. */
+export function toCoreExpense(row: Pick<Expense, keyof typeof expenseFields>): CoreExpense {
+  return { ...row, date: toISODate(row.date) };
 }
