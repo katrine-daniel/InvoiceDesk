@@ -38,6 +38,16 @@ Customers:
 | Delhi Bakers Co. | 07 Delhi   | email          | IGST (inter-state)    |
 | Mehta Clinic     | 06 Haryana | phone          | CGST + SGST           |
 
+Products and services in the catalogue, to pick on the invoice form (prices before GST, all at 18%):
+
+| Product                     | Kind    | HSN/SAC | Price            |
+| --------------------------- | ------- | ------- | ---------------- |
+| Flex banner printing        | goods   | 4911    | ₹25 per sq ft    |
+| Visiting cards (box of 100) | goods   | 4911    | ₹450 per box     |
+| Acrylic sign board          | goods   | 3926    | ₹3,500 per piece |
+| Graphic design              | service | 998391  | ₹800 per hour    |
+| Sign installation           | service | 998729  | ₹1,500           |
+
 Invoices (dates are counted from the day you seed, so every status is always present):
 
 | Number   | Customer         | Issued      | Status on the seed day    | Shows                                     |
@@ -56,4 +66,4 @@ The seed does not add vendor bills, bank statements or reminders already sent: u
 
 ### Running it again
 
-Seeding is safe to repeat: it first deletes the business named _Print N Sign Studio (demo)_ (with its users, customers, invoices and payments) and creates it again. No other business is touched, so a demo can live in the same database as real accounts. Do not share the demo password widely on such a database: the demo owner is an ordinary owner account of its own business.
+Seeding is safe to repeat: it first deletes the business named _Print N Sign Studio (demo)_ (with its users, customers, products, invoices and payments) and creates it again. No other business is touched, so a demo can live in the same database as real accounts. Do not share the demo password widely on such a database: the demo owner is an ordinary owner account of its own business.
