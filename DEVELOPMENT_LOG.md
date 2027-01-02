@@ -520,3 +520,24 @@ Docs only. `npm test` unchanged at 309; format, build, lint and typecheck pass.
 - Invoice items do not carry the HSN/SAC yet, so it is not printed on invoice PDFs or in the GST report.
 - The picker loads the first 200 products by name; a larger catalogue needs a search box.
 - The step 12a, 11c, 11b, 10b and 10a open issues still apply.
+
+## Step 12c — Expenses ✅
+
+**Date:** 2027-01-02
+
+### Built
+
+- Shared `expenses.ts`: twelve categories (rent, salaries, utilities, travel, office, marketing, software, professional fees, bank charges, repairs, taxes, other), request schemas (amount in paise up to ₹1 crore, payment method, optional payee and description), `expenseDateProblem` (never in the future), list query (date range, category, search, pages) and category totals. The dashboard analytics count expenses as money out and add `expenses` (total, per month, per category) and an `expense_paid` activity.
+- Database: `Expense` table indexed by business and date (migration `20270102020000_expenses`) and the mapping. The seed adds three months of demo expenses.
+- API: `/api/expenses` list (with the sum and category totals of every match, not only the page), get, create, edit and delete for owners and accountants; `/api/analytics` now includes expenses.
+- Web: `/expenses` (this month by default, a month picker, all months, category tabs, search, the total and the largest categories), record and edit pages, an Expenses link in the navigation, and an expenses panel on the dashboard with monthly bars linking to each month and the largest categories.
+
+### Tests
+
+`npm test` 449 (API 165, shared 179, web 97, db 8): expense requests and totals, analytics with expenses, the mapping, API tests for filters and totals, future dates on create and edit, editing, deletion, the dashboard numbers, roles and isolation, and web tests for the expense form, month ranges and the dashboard chart. Format, build, lint and typecheck pass. The migration was generated with `prisma migrate diff` and not run against a database in this run; the pages were not opened in a browser.
+
+### Open issues
+
+- Categories are a fixed list; businesses cannot add their own yet.
+- Expenses have no receipt upload and are not in the GST report (purchase bills with GST stay under Bills).
+- The step 12b, 12a, 11c, 11b, 10b and 10a open issues still apply.
