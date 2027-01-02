@@ -19,15 +19,16 @@ A shop, workshop or agency with a handful of people loses hours every week to in
 | Reminders           | Email reminders before and after the due date, each sent once even if runs overlap                |
 | GST report          | Output tax on sales, input tax on bills and the net tax for any month or range, as Excel or PDF   |
 | Bank reconciliation | Upload a bank statement CSV, get suggested invoices for money received, confirm to record payment |
-| Dashboard           | Invoiced, collected, outstanding and overdue money, monthly cash flow, top overdue customers      |
+| Dashboard           | Invoiced, collected, outstanding and overdue money, cash flow, expenses, top overdue customers    |
 | Customer statements | A ledger per customer with opening and closing balance for any period, as a page or a PDF         |
 | Credit notes        | Take part of a sent invoice back at its GST rates; lowers the balance, the GST report and ledger  |
 | Quotations          | Priced offers with GST and a validity date, as a PDF; accept or decline, then convert to invoice  |
 | Recurring invoices  | Weekly, monthly, quarterly or yearly drafts for a customer, previewed and never written twice     |
 | Product catalogue   | Goods with HSN codes and services with SACs, a default price and GST rate, picked on invoices     |
+| Expenses            | Rent, salaries, travel and other spending by category, with monthly totals on the dashboard       |
 | Team                | Owner, accountant and viewer roles; every business sees only its own data                         |
 
-Planned next: expenses, CSV import and export (see the roadmap below).
+Planned next: CSV import and export, global search, an audit log (see the roadmap below).
 
 ## Project layout
 
@@ -152,6 +153,11 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `POST /api/products`                           | owner, accountant | Add one: `name` (unique), `kind`, `code` (HSN or SAC), `unit`, `unitPrice` (paise), `gstRate`                     |
 | `PATCH /api/products/:id`                      | owner, accountant | Change one; `null` clears the code or unit. Invoices already written keep their items                             |
 | `DELETE /api/products/:id`                     | owner, accountant | Delete one; invoices keep their items                                                                             |
+| `GET /api/expenses`                            | signed in         | Newest first, with `from`, `to`, `category`, `search`, pages; `amount` and `byCategory` of all matches            |
+| `GET /api/expenses/:id`                        | signed in         | One expense                                                                                                       |
+| `POST /api/expenses`                           | owner, accountant | Record one: `date` (not in the future), `category`, `amount` (paise), `method`, `payee`, `description`            |
+| `PATCH /api/expenses/:id`                      | owner, accountant | Change one; `null` clears the payee or description                                                                |
+| `DELETE /api/expenses/:id`                     | owner, accountant | Delete one                                                                                                        |
 | `GET /api/reminders`                           | signed in         | Reminder emails sent, failed or being sent, with `invoiceId`, `status`, pages                                     |
 | `GET /api/reminders/preview`                   | signed in         | Which reminders today's run would send and which it would skip (and why)                                          |
 | `POST /api/reminders/run`                      | owner, accountant | Send today's due reminders now                                                                                    |
@@ -171,7 +177,7 @@ Everything except health, sign-up, sign-in, refresh and logout needs `Authorizat
 | `GET /api/bank/transactions/unmatched`         | signed in         | Money received not yet matched, each with suggested invoices and the reasons                                      |
 | `POST /api/bank/transactions/:id/match`        | owner, accountant | `{ invoiceId }`: records a bank transfer payment for the line and links it                                        |
 | `DELETE /api/bank/transactions/:id/match`      | owner, accountant | Undo a match and remove the payment it recorded                                                                   |
-| `GET /api/analytics`                           | signed in         | Dashboard numbers for `from`/`to` (up to a year): revenue, outstanding, overdue, cash flow, top overdue customers |
+| `GET /api/analytics`                           | signed in         | Dashboard numbers for `from`/`to` (up to a year): revenue, outstanding, overdue, cash flow, expenses, top overdue |
 
 `GET /api/invoices` takes `status` (`overdue`, `due`, `partially_paid`, `paid`, `draft`, `cancelled`), `search` (invoice number or customer name), `customerId`, `from`/`to` (invoice date), `sort` (`issueDate`, `dueDate`, `number`, `total`), `order` (`asc`/`desc`), `page` and `pageSize` (up to 100), and answers `{ data, page, pageSize, total, totalPages }`. An item is `{ description, quantity, unitPrice, gstRate, discount }` with prices and discounts in paise, up to three decimals of quantity, and GST 0, 5, 12, 18 or 28%. The owner sets the invoice number prefix with `PATCH /api/business { "invoicePrefix": "PNS" }`.
 
@@ -258,10 +264,11 @@ Pages:
 | `/bills/upload`            | Upload a PDF bill (checked for type and size before sending)                                                                                                                                                                |
 | `/bills/:id`               | Review: the extracted details next to the PDF, missing fields marked; correct and save, or delete                                                                                                                           |
 | `/reminders`               | Which reminders are due today (and which are skipped and why), a button to send them now, and every reminder sent                                                                                                           |
-| `/dashboard`               | Totals, monthly cash flow chart, top overdue customers and recent activity, with a date filter                                                                                                                              |
+| `/dashboard`               | Totals, monthly cash flow (money out is bills and expenses), top overdue customers, expenses per month with the largest categories, and recent activity, with a date filter                                                 |
 | `/quotations`              | Quotations with status tabs and search; new, edit, and a page per quotation with send, accept, decline, convert to invoice and PDF download                                                                                 |
 | `/recurring`               | Recurring invoice schedules with status tabs and search, a button to write due drafts; new and edit with a preview of the first dates, and a page per schedule with pause, resume, the coming invoices and those written    |
 | `/products`                | The product and service catalogue with search and kind tabs; add and edit with HSN/SAC checks. The invoice, quotation and recurring forms have an “Add from catalogue” picker                                               |
+| `/expenses`                | A month's expenses (or all) with the total, the largest categories, category tabs and search; record, edit and delete                                                                                                       |
 | `/reports`                 | GST report for a month or range with a sales status filter; download as Excel or PDF                                                                                                                                        |
 | `/bank`                    | Upload a bank statement CSV, confirm suggested invoices for money received, undo recent matches                                                                                                                             |
 
