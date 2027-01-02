@@ -9,6 +9,7 @@ import {
   type CustomerRecord,
   type GstRate,
   type InvoiceItem,
+  type Product,
 } from '@invoicedesk/shared';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
@@ -16,6 +17,7 @@ import { saveInvoiceAction, type InvoiceFormState } from '../app/invoices/action
 import { saveQuotationAction } from '../app/quotations/actions';
 import { saveRecurringAction } from '../app/recurring/actions';
 import { EMPTY_ITEM, type InvoiceFormValues, type ItemRow } from '../lib/forms';
+import { addProductRow } from '../lib/products';
 import { ScheduleFields } from './ScheduleFields';
 import { dangerButton, inputClass, primaryButton, secondaryButton } from './styles';
 
@@ -56,6 +58,7 @@ export function InvoiceForm({
   initial,
   customers,
   businessStateCode,
+  products = [],
   kind = 'invoice',
 }: {
   /** Set when editing a draft. */
@@ -63,6 +66,8 @@ export function InvoiceForm({
   initial: InvoiceFormValues;
   customers: CustomerRecord[];
   businessStateCode: string;
+  /** The catalogue to pick items from; the picker is hidden when it is empty. */
+  products?: Product[];
   /**
    * A quotation uses the same form: `dueDate` is then the date it is valid until. A recurring invoice has a
    * schedule instead of the two dates.
@@ -277,13 +282,38 @@ export function InvoiceForm({
             </fieldset>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => setRows((current) => [...current, EMPTY_ITEM])}
-          className={`${secondaryButton} mt-4`}
-        >
-          Add item
-        </button>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <button
+            type="button"
+            onClick={() => setRows((current) => [...current, EMPTY_ITEM])}
+            className={secondaryButton}
+          >
+            Add item
+          </button>
+          {products.length > 0 && (
+            <div>
+              <label htmlFor="catalogue" className="block text-xs font-medium text-slate-600">
+                Add from catalogue
+              </label>
+              <select
+                id="catalogue"
+                value=""
+                onChange={(e) => {
+                  const product = products.find((p) => p.id === e.target.value);
+                  if (product) setRows((current) => addProductRow(current, product));
+                }}
+                className={inputClass}
+              >
+                <option value="">Choose a product or service…</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {formatINR(p.unitPrice)} + {p.gstRate}%{p.code ? ` · ${p.code}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="grid gap-6 sm:grid-cols-2">

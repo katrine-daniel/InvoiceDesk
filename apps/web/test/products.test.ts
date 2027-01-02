@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProductForm, productFormValues, productRow, productToFormValues } from '../lib/products';
+import { addProductRow, parseProductForm, productFormValues, productRow, productToFormValues } from '../lib/products';
 
 const values = { name: 'Cotton kurta', kind: 'goods', code: '6109', unit: 'pcs', unitPrice: '850', gstRate: '5' };
 
@@ -55,5 +55,18 @@ describe('the product form', () => {
       gstRate: '18',
       discount: '',
     });
+  });
+});
+
+describe('the catalogue picker', () => {
+  const kurta = { name: 'Cotton kurta', unitPrice: 85_000, gstRate: 5 as const };
+  const blank = { description: '', quantity: '1', unitPrice: '', gstRate: '18', discount: '' };
+  const typed = { ...blank, description: 'Buttons', unitPrice: '20' };
+
+  it('fills a blank last row, or adds a row after typed ones', () => {
+    expect(addProductRow([blank], kurta)).toEqual([productRow(kurta)]);
+    expect(addProductRow([typed], kurta)).toEqual([typed, productRow(kurta)]);
+    expect(addProductRow([typed, blank], kurta)).toEqual([typed, productRow(kurta)]);
+    expect(addProductRow([], kurta)).toEqual([productRow(kurta)]);
   });
 });

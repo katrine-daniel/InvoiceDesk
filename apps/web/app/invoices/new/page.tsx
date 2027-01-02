@@ -4,6 +4,7 @@ import { InvoiceForm } from '../../../components/InvoiceForm';
 import { AppHeader, NeedsApi, Notice } from '../../../components/ui';
 import { addDays } from '../../../lib/demo';
 import { EMPTY_ITEM } from '../../../lib/forms';
+import { catalogue } from '../../../lib/catalogue';
 import { apiUrl, callApi } from '../../../lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -12,9 +13,10 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   if (!apiUrl()) return <NeedsApi title="New invoice" />;
   const { customerId = '' } = await searchParams;
   const here = '/invoices/new';
-  const [customers, business] = await Promise.all([
+  const [customers, business, products] = await Promise.all([
     callApi<Page<CustomerListItem>>(here, '/customers?pageSize=100'),
     callApi<BusinessProfile>(here, '/business'),
+    catalogue(here),
   ]);
   const today = todayIn();
   return (
@@ -33,6 +35,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
         <InvoiceForm
           customers={customers.data.data}
           businessStateCode={business.data.stateCode}
+          products={products}
           initial={{ customerId, issueDate: today, dueDate: addDays(today, 15), notes: '', items: [EMPTY_ITEM] }}
         />
       )}

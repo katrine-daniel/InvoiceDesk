@@ -81,3 +81,13 @@ export function productRow(product: Pick<Product, 'name' | 'unitPrice' | 'gstRat
     discount: '',
   };
 }
+
+/**
+ * Adds a product to the invoice form's rows: it takes the place of a last row that is still blank, otherwise it
+ * goes at the end.
+ */
+export function addProductRow(rows: ItemRow[], product: Pick<Product, 'name' | 'unitPrice' | 'gstRate'>): ItemRow[] {
+  const last = rows.at(-1);
+  const blank = last && !last.description.trim() && !last.unitPrice.trim() && !last.discount.trim();
+  return [...(blank ? rows.slice(0, -1) : rows), productRow(product)];
+}

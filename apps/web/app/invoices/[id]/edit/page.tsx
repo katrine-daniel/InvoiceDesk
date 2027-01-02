@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { InvoiceForm } from '../../../../components/InvoiceForm';
 import { AppHeader, NeedsApi, Notice } from '../../../../components/ui';
 import { invoiceToFormValues } from '../../../../lib/forms';
+import { catalogue } from '../../../../lib/catalogue';
 import { apiUrl, callApi } from '../../../../lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -12,10 +13,11 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   if (!apiUrl()) return <NeedsApi title="Edit invoice" />;
   const { id } = await params;
   const here = `/invoices/${id}/edit`;
-  const [invoice, customers, business] = await Promise.all([
+  const [invoice, customers, business, products] = await Promise.all([
     callApi<InvoiceDetail>(here, `/invoices/${encodeURIComponent(id)}`),
     callApi<Page<CustomerListItem>>(here, '/customers?pageSize=100'),
     callApi<BusinessProfile>(here, '/business'),
+    catalogue(here),
   ]);
   if (!invoice.ok && invoice.status === 404) notFound();
   const failed = [invoice, customers, business].find((r) => !r.ok);
@@ -39,6 +41,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
             id={id}
             customers={withCurrent(customers.data.data, invoice.data)}
             businessStateCode={business.data.stateCode}
+            products={products}
             initial={invoiceToFormValues(invoice.data)}
           />
         )

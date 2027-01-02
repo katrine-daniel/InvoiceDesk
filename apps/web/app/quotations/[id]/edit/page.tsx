@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { InvoiceForm } from '../../../../components/InvoiceForm';
 import { AppHeader, NeedsApi, Notice } from '../../../../components/ui';
 import { quotationToFormValues } from '../../../../lib/forms';
+import { catalogue } from '../../../../lib/catalogue';
 import { apiUrl, callApi } from '../../../../lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -12,10 +13,11 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   if (!apiUrl()) return <NeedsApi title="Edit quotation" active="quotations" />;
   const { id } = await params;
   const here = `/quotations/${id}/edit`;
-  const [quotation, customers, business] = await Promise.all([
+  const [quotation, customers, business, products] = await Promise.all([
     callApi<QuotationDetail>(here, `/quotations/${encodeURIComponent(id)}`),
     callApi<Page<CustomerListItem>>(here, '/customers?pageSize=100'),
     callApi<BusinessProfile>(here, '/business'),
+    catalogue(here),
   ]);
   if (!quotation.ok && quotation.status === 404) notFound();
   const failed = [quotation, customers, business].find((r) => !r.ok);
@@ -48,6 +50,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
                 : [quotation.data.customer, ...customers.data.data]
             }
             businessStateCode={business.data.stateCode}
+            products={products}
             initial={quotationToFormValues(quotation.data)}
           />
         )
